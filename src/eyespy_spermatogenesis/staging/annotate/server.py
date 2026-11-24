@@ -24,10 +24,12 @@ pings then carry a countdown ("warning"), and at "closing" each page saves its
 queued labels and logs out. ``--end-sessions`` ends any session left open.
 
 Labels are anonymous on the page (decision 030): ``/api/labels`` never names who
-gave a label, only whether it is the caller's own (``mine``); the only per-person
-figures are counts (``/api/progress``). Names stay in the database, its backups
-and exports, which only the owner sees. Another person's on-screen stage is never
-sent to the page (decision 031), only that a label exists.
+gave a label, only whether it is the caller's own (``mine``). Names stay in the
+database, its backups and exports, which only the owner sees. Another person's
+on-screen stage is never sent to the page (decision 031), only that a label
+exists. No name reaches the page at all (decision 032): ``/api/config`` lists
+none and ``/api/progress`` counts per origin, not per person. With no password,
+a name is the only thing that keeps one person's labels from another.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from eyespy_spermatogenesis.staging.annotate.store import (
     PAPER,
     STAGES,
     VERDICTS,
+    WEB,
     Store,
     clean_name,
 )
@@ -202,12 +205,13 @@ class App:
         return out
 
     def progress(self, mode: str, run: str | None = None) -> list[dict]:
-        """Per-person label counts, in total and per stage/verdict: the only
-        per-person figures the page shows (decision 030). Grading sheets count
+        """Label counts per origin (on screen, paper), in total and per
+        stage/verdict. No names and no per-person figures (decision 032), so
+        nobody using the page can learn who has annotated. Grading sheets count
         towards the totals but never the per-stage figures (decision 031)."""
         marks = ",".join("?" * len(GRADING_SECTIONS))
         sql = (
-            f"SELECT l.annotator, l.origin, l.value, t.source_name IN ({marks}), "
+            f"SELECT l.origin, l.value, t.source_name IN ({marks}), "
             "count(*) FROM labels l "
             "JOIN tubules t ON t.tubule_id = l.tubule_id "
             "WHERE l.mode = ? AND l.value IS NOT NULL"
@@ -222,16 +226,14 @@ class App:
             )
             args.append(run)
         with self.store.lock:
-            rows = self.store.db.execute(sql + " GROUP BY 1, 2, 3, 4", args).fetchall()
-        people: dict[tuple, dict] = {}
-        for who, origin, value, on_grading_sheet, n in rows:
-            p = people.setdefault(
-                (who, origin), {"name": who, "origin": origin, "n": 0, "values": {}}
-            )
+            rows = self.store.db.execute(sql + " GROUP BY 1, 2, 3", args).fetchall()
+        totals: dict[str, dict] = {}
+        for origin, value, on_grading_sheet, n in rows:
+            p = totals.setdefault(origin, {"origin": origin, "n": 0, "values": {}})
             p["n"] += n
             if not on_grading_sheet:
-                p["values"][value] = n
-        return sorted(people.values(), key=lambda p: -p["n"])
+                p["values"][value] = p["values"].get(value, 0) + n
+        return sorted(totals.values(), key=lambda p: p["origin"] != WEB)
 
     def online(self) -> list[dict]:
         now = time.time()
@@ -368,10 +370,10 @@ def make_handler(app: App):
                             "version": VERSION,
                             "stages": STAGES,
                             "verdicts": VERDICTS,
-                            "annotators": app.store.annotators(),
+                            # No names: the start page lists none (decision 032).
                             "grading_sections": list(GRADING_SECTIONS),
-                            "workspace": str(app.workspace),
-                            "info": app.info,
+                            # No file paths: they hold folder names such as the
+                            # owner's, and the page does not use them (decision 032).
                             "last_backup": app.last_backup,
                             "backup_minutes": app.backup_seconds // 60,
                             "review_runs": app.store.review_runs(),

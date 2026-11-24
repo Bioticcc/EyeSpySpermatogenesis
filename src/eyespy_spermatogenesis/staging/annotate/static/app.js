@@ -549,9 +549,10 @@ function setOutline(on) {
 
 // ---------- keyboard ----------
 document.addEventListener("keydown", (e) => {
-  if (!S.session || $("view-annotate").hidden) return;
+  if (!S.session || $("view-annotate").hidden || !$("sm").hidden) return; // a section map open on top takes the keys
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (k === "m" && SM.back) { e.preventDefault(); reopenMap(); return; }
   if (seg() && !SEG.single) { segKey(e, k); return; }
   if (seg() && k === "escape") { e.preventDefault(); backToGrid(); return; }
   if (k === "arrowright" || k === " ") { e.preventDefault(); advance(1); return; }
@@ -568,8 +569,10 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- views ----------
 function setView(name) {
-  for (const v of ["login", "annotate", "overview", "progress", "help"]) $("view-" + v).hidden = v !== name;
+  for (const v of ["login", "annotate", "mine", "overview", "progress", "help"]) $("view-" + v).hidden = v !== name;
   for (const b of document.querySelectorAll(".nav-item[data-view]")) b.classList.toggle("active", b.dataset.view === name);
+  $("map-back").hidden = !(name === "annotate" && SM.back);
+  if (name === "mine") renderMine();
   if (name === "progress") renderProgress();
   if (name === "overview") renderOverviewTab();
   if (name === "help") renderHelp();
@@ -581,16 +584,28 @@ function showLogin() {
   $("guest-banner").hidden = true;
   $("guest-save").hidden = true;
   $("nav").hidden = true; $("who").hidden = true;
-  $("recent-names").innerHTML = "";
-  for (const n of (S.cfg.annotators || []).filter((n) => n !== "paper-import").slice(0, 12)) {
-    $("recent-names").append(el("button", { class: "chip", text: n, onclick: () => { $("name").value = n; } }));
-  }
+  SM.back = false;
+  // No list of earlier names here (decision 032): the server no longer sends one.
   setView("login");
   $("name").focus();
 }
 
-async function startSession(sess) {
+// Staging opens Annotate on a priority scoring sample (owner, 2026-11-23): the
+// first one with tubules you have not staged; all sections once both are done.
+function defaultSource() {
+  const folders = [];
+  for (const name of S.cfg.grading_sections || []) {
+    const t = S.tubules.find((x) => x.source_name === name);
+    if (t && !folders.includes(t.source_folder)) folders.push(t.source_folder);
+  }
+  const open = folders.find((f) => S.tubules.some((t) => t.source_folder === f && inPool(t) && !mineOf(t.tubule_id)));
+  return open || "all";
+}
+
+// resume: reopening this tab's session after a reload, so keep its filters.
+async function startSession(sess, resume = false) {
   S.session = sess;
+  SM.back = false;
   if (sess.guest) store.del("session"); else store.set("session", sess); // a reload ends guest mode
   S.draft = new Map();
   $("guest-banner").hidden = !sess.guest;
@@ -610,6 +625,7 @@ async function startSession(sess) {
   $("who").innerHTML = "";
   $("who").append(el("span", { text: sess.guest ? "Guest (labels not saved)" : sess.name }), el("small", { text: staging() ? "Staging mode" : review() ? "Model review" : "Segmentation review" }));
   $("nav-overview").hidden = !review();
+  $("nav-mine").hidden = !staging();
   SEG.single = false;
   $("seg-wrap").hidden = !seg();
   $("work").hidden = seg();
@@ -628,9 +644,10 @@ async function startSession(sess) {
   const fq = $("f-queue");
   fq.innerHTML = "";
   for (const [v, l] of QUEUES[sess.mode]) fq.append(el("option", { value: v, text: l }));
-  const f = store.get("filters");
+  const f = resume ? store.get("filters") : null;
   if (f) { if ([...fs.options].some((o) => o.value === f.source)) fs.value = f.source; if ([...fq.options].some((o) => o.value === f.queue)) fq.value = f.queue; }
   await loadLabels();
+  if (!f && staging()) fs.value = defaultSource();
   // Model review opens on Overview, staging on Progress (owner, 2026-11-11).
   setView(review() ? "overview" : staging() ? "progress" : "annotate");
   buildQueue();
@@ -659,10 +676,6 @@ function openGuestSave() {
   $("guest-save-count").textContent = String(S.draft.size);
   $("guest-save-error").hidden = true;
   $("guest-name").value = "";
-  $("guest-names").innerHTML = "";
-  for (const n of (S.cfg.annotators || []).filter((n) => n !== "paper-import").slice(0, 12)) {
-    $("guest-names").append(el("button", { class: "chip", text: n, onclick: () => { $("guest-name").value = n; } }));
-  }
   $("guest-save").hidden = false;
   $("guest-name").focus();
 }
@@ -710,29 +723,20 @@ async function logout() {
 }
 
 // ---------- progress ----------
-// The only per-person figure on the page (decision 030): how many labels each
-// person gave. Who gave which label is never shown.
-async function loadPeople() {
+// Label totals per origin (on screen, paper). No names and no per-person
+// figures reach the page (decision 032): a name is all that guards a person's labels.
+async function loadTotals() {
   const run = review() && S.run ? "&run=" + encodeURIComponent(S.run) : "";
   return api("/api/progress?mode=" + S.session.mode + run);
 }
 
-// Labels per person: a plain count table (no times, no links; decision 030).
-function renderPeople(people) {
-  const tp = $("by-person");
-  tp.innerHTML = "";
-  tp.append(el("tr", {}, el("th", { text: review() ? "Reviewer" : "Annotator" }), el("th", { text: review() ? "Answers" : "Labels" })));
-  if (!people.length) tp.append(el("tr", {}, el("td", { colspan: "2", text: "No labels yet." })));
-  for (const p of people) tp.append(el("tr", {}, el("td", { text: p.name + (p.origin === "paper" ? " (paper)" : "") }), el("td", { text: String(p.n) })));
-}
-
 // Totals from the server, because other people's stages are not sent to the page.
-function renderStageBars(people) {
+function renderStageBars(totals) {
   if (!S.session) return;
   const bars = $("stage-bars");
   bars.innerHTML = "";
   const counts = new Map(choices().map((c) => [c[0], { web: 0, paper: 0 }]));
-  for (const p of people) for (const [v, n] of Object.entries(p.values)) if (counts.has(v)) counts.get(v)[p.origin === "paper" ? "paper" : "web"] += n;
+  for (const p of totals) for (const [v, n] of Object.entries(p.values)) if (counts.has(v)) counts.get(v)[p.origin === "paper" ? "paper" : "web"] += n;
   const max = Math.max(1, ...[...counts.values()].map((c) => c.web + c.paper));
   bars.append(el("div", { class: "legend" }, el("i", { style: "background:var(--green-500)" }), "on screen", el("i", { style: "background:var(--blue)" }), "paper"));
   for (const [v, c] of counts) {
@@ -744,8 +748,7 @@ function renderStageBars(people) {
 }
 
 function renderProgress() {
-  loadPeople().then((people) => { renderPeople(people); if (!review()) renderStageBars(people); })
-    .catch((e) => toast("Progress: " + e.message, true));
+  if (!review()) loadTotals().then(renderStageBars).catch((e) => toast("Progress: " + e.message, true));
   if (review()) return renderReviewProgress();
   $("stage-panel").hidden = false;
   $("by-source").closest(".panel").querySelector("h2").textContent = "By section";
@@ -819,7 +822,7 @@ function renderReviewProgress() {
   $("progress-title").textContent = "Model review";
   $("progress-lede").textContent = `Review run ${S.run || "—"}. Scores compare each model and the paper stage with the reviewer's own stage ("can't stage" answers are left out).`;
   const ids = [...S.preds.keys()];
-  // All reviewers' answers pooled: scores are never shown per person (decision 030).
+  // All reviewers' answers pooled: scores are never shown per person (decisions 030, 032).
   const answers = [];
   for (const tid of ids) for (const l of labelsOf(tid)) if (l.origin === "web" && l.value) answers.push({ tid, value: l.value });
   const m = $("metrics");
@@ -1128,13 +1131,25 @@ function bindSegGrid() {
   }
 }
 
-// ---------- staging Progress: whole-section map of staging coverage (decision 031) ----------
-// Shows how many people staged each tubule, never who or which stage.
-// Click a tubule to open it in Annotate. Images: review/sections/<section>.jpg + review/maps/<section>.png.
-const FLAG_RGB = [70, 70, 70];
+// ---------- staging: whole-section maps (decisions 031, 032) ----------
+// Two kinds. "coverage" (Progress > By section): how many people staged each
+// tubule, never who or which stage. "mine" (My Tubules): only your own stages,
+// coloured and written on each tubule as numerals. Click a tubule to open it in
+// Annotate. Images: review/sections/<section>.jpg + review/maps/<section>.png.
+function stageRGB(k) {
+  const n = STG().length, h = k / n, sat = 0.8, v = k % 2 === 0 ? 0.95 : 0.72;
+  const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - sat), q = v * (1 - sat * f), t = v * (1 - sat * (1 - f));
+  const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+const CANT_RGB = [150, 150, 150], FLAG_RGB = [70, 70, 70], NONE_RGB = [216, 216, 216];
 const COUNT_RGB = [[214, 48, 49], [242, 201, 30], [30, 150, 85]]; // staged by 1, 2, 3 or more (complete)
-const SM = { section: null, sourceName: null, map: null, ov: null, overlay: true };
+const SM = { section: null, sourceName: null, map: null, ov: null, overlay: true, kind: "coverage", back: false };
 const OVS = new Map();
+const sectionOf = (sourceName) => sourceName.replace(/\.tiff?$/i, "");
+const sectionFile = (section, kind) => kind === "map"
+  ? `/ws/review/maps/${encodeURIComponent(section.replace(/^#/, ""))}.png`
+  : `/ws/review/sections/${encodeURIComponent(section.replace(/^#/, ""))}.jpg`;
 // Decoded pictures are large (about 12 MB each): keep only the latest few.
 function keepRecent(cache, n = 6) {
   while (cache.size > n) cache.delete(cache.keys().next().value);
@@ -1147,15 +1162,15 @@ let sectionsFetched = false;
 async function prefetchSections() {
   if (sectionsFetched) return;
   sectionsFetched = true;
-  const names = [...new Set(S.tubules.map((t) => t.source_name.replace(/\.tiff?$/i, "").replace(/^#/, "")))];
+  const names = [...new Set(S.tubules.map((t) => sectionOf(t.source_name)))];
   for (const n of names) {
-    for (const u of [`/ws/review/sections/${encodeURIComponent(n)}.jpg`, `/ws/review/maps/${encodeURIComponent(n)}.png`]) {
+    for (const u of [sectionFile(n, "overview"), sectionFile(n, "map")]) {
       try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch { /* offline: loaded on open instead */ }
     }
   }
 }
 function prepareSection(sourceName) {
-  const section = sourceName.replace(/\.tiff?$/i, "");
+  const section = sectionOf(sourceName);
   hitMap(section).catch(() => {});
   overviewPixels(section).catch(() => {});
 }
@@ -1163,7 +1178,7 @@ function prepareSection(sourceName) {
 function overviewPixels(section) {
   if (!OVS.has(section)) {
     OVS.set(section, (async () => {
-      const r = await fetch(`/ws/review/sections/${encodeURIComponent(section.replace(/^#/, ""))}.jpg`);
+      const r = await fetch(sectionFile(section, "overview"));
       if (!r.ok) throw new Error("no overview image for this section (run clickmaps sections)");
       const bmp = await createImageBitmap(await r.blob());
       const c = document.createElement("canvas");
@@ -1177,15 +1192,93 @@ function overviewPixels(section) {
   }
   return OVS.get(section);
 }
-async function openSectionMap(sourceName, folder) {
-  const section = sourceName.replace(/\.tiff?$/i, "");
+
+// Colour (and numeral) of each tubule of a section, for either kind of map.
+function sectionColours(sourceName, kind) {
+  const tubs = S.tubules.filter((t) => t.source_name === sourceName);
+  const maxLab = Math.max(0, ...tubs.map((t) => t.label));
+  const cols = new Array(maxLab + 1).fill(null), text = new Map();
+  const c = { maxLab, cols, text, n: 0, staged: 0, mine: 0, byCount: [0, 0, 0], cant: 0 };
+  const stg = STG();
+  for (const t of tubs) {
+    if (!t.recommended) { cols[t.label] = FLAG_RGB; continue; }
+    c.n++;
+    const own = mineOf(t.tubule_id);
+    if (own && own.value) c.mine++;
+    if (kind === "mine") {
+      if (!own || !own.value) continue;
+      if (own.value === "cant_stage") { cols[t.label] = CANT_RGB; c.cant++; continue; }
+      const k = stg.indexOf(own.value);
+      if (k >= 0) { cols[t.label] = stageRGB(k); text.set(t.label, own.value.replace("II-III", "II")); }
+      continue;
+    }
+    const people = Math.min(peopleOn(t.tubule_id), 3);
+    if (!people) continue;
+    c.staged++;
+    c.byCount[people - 1]++;
+    cols[t.label] = COUNT_RGB[people - 1];
+  }
+  return c;
+}
+
+// Paint the section with its tubules tinted and outlined, plus numerals if any.
+// map and ov are pixel data of the same size (full size, or scaled for a card).
+function paintSection(cv, map, ov, c) {
+  const { w, h, d: md } = map, od = ov.d;
+  cv.width = w; cv.height = h;
+  const g = cv.getContext("2d");
+  const img = g.createImageData(w, h), d = img.data;
+  const numerals = c.text.size > 0;
+  const n1 = c.maxLab + 1;
+  const sx = numerals ? new Float64Array(n1) : null, sy = numerals ? new Float64Array(n1) : null, cnt = numerals ? new Float64Array(n1) : null;
+  const L = (i) => md[i * 4] + 256 * md[i * 4 + 1];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, j = i * 4, lab = L(i);
+      const grey = (od[j] + od[j + 1] + od[j + 2]) / 3;
+      let r = 0.35 * od[j] + 0.65 * grey, gg = 0.35 * od[j + 1] + 0.65 * grey, b = 0.35 * od[j + 2] + 0.65 * grey;
+      const col = lab && lab <= c.maxLab ? c.cols[lab] : null;
+      if (col) { r = 0.45 * r + 0.55 * col[0]; gg = 0.45 * gg + 0.55 * col[1]; b = 0.45 * b + 0.55 * col[2]; }
+      if (numerals && lab && lab <= c.maxLab) { sx[lab] += x; sy[lab] += y; cnt[lab]++; }
+      const right = x + 1 < w ? L(i + 1) : lab, down = y + 1 < h ? L(i + w) : lab;
+      if ((right !== lab || down !== lab) && (lab || right || down)) { r = 255; gg = 255; b = 255; }
+      d[j] = r; d[j + 1] = gg; d[j + 2] = b; d[j + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  if (!numerals) return;
+  g.font = `bold ${Math.max(10, Math.round(w / 55))}px sans-serif`;
+  g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  g.lineWidth = Math.max(2.5, Math.round(w / 300)); g.strokeStyle = "#fff"; g.fillStyle = "#000";
+  for (const [lab, tx] of c.text) {
+    if (!cnt[lab]) continue;
+    const x = sx[lab] / cnt[lab], y = sy[lab] / cnt[lab];
+    g.strokeText(tx, x, y); g.fillText(tx, x, y);
+  }
+}
+
+function legendMine(lg, c) {
+  lg.innerHTML = "";
+  const key = (rgb, text) => lg.append(el("span", {}, el("i", { style: `background:rgb(${rgb})` }), text));
+  STG().forEach((s, k) => key(stageRGB(k), stageName(s)));
+  key(CANT_RGB, "Can't stage" + (c ? `: ${c.cant}` : ""));
+  key(NONE_RGB, "Not staged by you" + (c ? `: ${c.n - c.mine}` : ""));
+  key(FLAG_RGB, "Flagged crop (not staged)");
+}
+
+async function openSectionMap(sourceName, folder, kind = "coverage") {
+  const section = sectionOf(sourceName);
   // Clear the previous section at once, so it never shows while this one loads.
   const req = (SM.req || 0) + 1;
-  Object.assign(SM, { section, sourceName, folder, map: null, ov: null, req });
+  Object.assign(SM, { section, sourceName, folder, kind, map: null, ov: null, req });
   const cv = $("sm-canvas");
   cv.width = 0; cv.height = 0;
   $("sm-title").textContent = section;
-  $("sm-eyebrow").textContent = `${isGrading(sourceName) ? "Priority scoring sample" : "Training sample"} · how many people have staged it`;
+  const what = kind === "mine" ? "your own stages (no one else's are shown)" : "how many people have staged it";
+  $("sm-eyebrow").textContent = `${isGrading(sourceName) ? "Priority scoring sample" : "Training sample"} · ${what}`;
+  $("sm-overlay").parentElement.title = kind === "mine"
+    ? "Show the tubule outlines and your stages (key O)" : "Show the tubule outlines and how many people have staged each (key O)";
+  $("sm-hover").textContent = kind === "mine" ? "Click a tubule to relabel it, or to stage it, in Annotate." : "Click a tubule to label it in Annotate.";
   $("sm-summary").textContent = "Loading…";
   $("sm-legend").style.visibility = "hidden";
   $("sm").hidden = false;
@@ -1196,66 +1289,42 @@ async function openSectionMap(sourceName, folder) {
   drawSectionMap();
   $("sm-close").focus();
 }
-function drawSectionMap() {
-  const { w, h, d: md } = SM.map, od = SM.ov.d;
-  const cv0 = $("sm-canvas");
-  $("sm-legend").style.visibility = SM.overlay ? "" : "hidden"; // keeps its space: same picture size
-  if (!SM.overlay) {
-    // The section alone: the overview image in full colour, nothing drawn on it.
-    cv0.width = w; cv0.height = h;
-    const g0 = cv0.getContext("2d"), img0 = g0.createImageData(w, h);
-    img0.data.set(od);
-    g0.putImageData(img0, 0, 0);
-    const wrap0 = cv0.parentElement;
-    cv0.style.height = Math.min(wrap0.clientHeight, (wrap0.clientWidth * h) / w) + "px";
-    cv0.style.width = "auto";
-    $("sm-summary").textContent = "Overlay off: the section as scanned. Press O or tick Overlay to show the tubules again.";
-    return;
-  }
-  const tubs = S.tubules.filter((t) => t.source_name === SM.sourceName);
-  const maxLab = Math.max(0, ...tubs.map((t) => t.label));
-  const cols = new Array(maxLab + 1).fill(null); // tubule -> its colour
-  const byCount = [0, 0, 0]; // tubules staged by 1, 2, 3 or more people
-  let n = 0, staged = 0, mineN = 0;
-  for (const t of tubs) {
-    if (!t.recommended) { cols[t.label] = FLAG_RGB; continue; }
-    n++;
-    if (mineOf(t.tubule_id)) mineN++;
-    const people = Math.min(peopleOn(t.tubule_id), 3);
-    if (!people) continue;
-    staged++;
-    byCount[people - 1]++;
-    cols[t.label] = COUNT_RGB[people - 1];
-  }
-  const cv = $("sm-canvas");
-  cv.width = w; cv.height = h;
-  const g = cv.getContext("2d");
-  const img = g.createImageData(w, h), d = img.data;
-  const L = (i) => md[i * 4] + 256 * md[i * 4 + 1];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x, j = i * 4, lab = L(i);
-      const grey = (od[j] + od[j + 1] + od[j + 2]) / 3;
-      let r = 0.35 * od[j] + 0.65 * grey, gg = 0.35 * od[j + 1] + 0.65 * grey, b = 0.35 * od[j + 2] + 0.65 * grey;
-      const c = lab && lab <= maxLab ? cols[lab] : null;
-      if (c) { r = 0.45 * r + 0.55 * c[0]; gg = 0.45 * gg + 0.55 * c[1]; b = 0.45 * b + 0.55 * c[2]; }
-      const right = x + 1 < w ? L(i + 1) : lab, down = y + 1 < h ? L(i + w) : lab;
-      if ((right !== lab || down !== lab) && (lab || right || down)) { r = 255; gg = 255; b = 255; }
-      d[j] = r; d[j + 1] = gg; d[j + 2] = b; d[j + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
+function fitCanvas(cv, w, h) {
   const wrap = cv.parentElement;
   cv.style.height = Math.min(wrap.clientHeight, (wrap.clientWidth * h) / w) + "px";
   cv.style.width = "auto";
-  $("sm-summary").textContent = `${n} accepted tubules: ${staged} staged (${pct(n ? staged / n : null)}), ${mineN} by you. Green tubules are complete.`;
+}
+function drawSectionMap() {
+  const { w, h } = SM.map;
+  const cv = $("sm-canvas");
+  $("sm-legend").style.visibility = SM.overlay ? "" : "hidden"; // keeps its space: same picture size
+  if (!SM.overlay) {
+    // The section alone: the overview image in full colour, nothing drawn on it.
+    cv.width = w; cv.height = h;
+    const g0 = cv.getContext("2d"), img0 = g0.createImageData(w, h);
+    img0.data.set(SM.ov.d);
+    g0.putImageData(img0, 0, 0);
+    fitCanvas(cv, w, h);
+    $("sm-summary").textContent = "Overlay off: the section as scanned. Press O or tick Overlay to show the tubules again.";
+    return;
+  }
+  const c = sectionColours(SM.sourceName, SM.kind);
+  paintSection(cv, SM.map, SM.ov, c);
+  fitCanvas(cv, w, h);
   const lg = $("sm-legend");
+  if (SM.kind === "mine") {
+    $("sm-summary").textContent = `${c.n} accepted tubules: ${c.mine} staged by you (${pct(c.n ? c.mine / c.n : null)}). `
+      + "Each numeral is the stage you gave; uncoloured tubules are still to do.";
+    legendMine(lg, c);
+    return;
+  }
+  $("sm-summary").textContent = `${c.n} accepted tubules: ${c.staged} staged (${pct(c.n ? c.staged / c.n : null)}), ${c.mine} by you. Green tubules are complete.`;
   lg.innerHTML = "";
   const key = (rgb, text) => lg.append(el("span", {}, el("i", { style: `background:rgb(${rgb})` }), text));
-  key([216, 216, 216], `Not staged yet: ${n - staged}`);
-  key(COUNT_RGB[0], `Staged by 1: ${byCount[0]}`);
-  key(COUNT_RGB[1], `Staged by 2: ${byCount[1]}`);
-  key(COUNT_RGB[2], `Staged by 3+: ${byCount[2]}`);
+  key(NONE_RGB, `Not staged yet: ${c.n - c.staged}`);
+  key(COUNT_RGB[0], `Staged by 1: ${c.byCount[0]}`);
+  key(COUNT_RGB[1], `Staged by 2: ${c.byCount[1]}`);
+  key(COUNT_RGB[2], `Staged by 3+: ${c.byCount[2]}`);
   key(FLAG_RGB, "Flagged crop (not staged)");
 }
 async function smTubuleAt(e) {
@@ -1264,17 +1333,24 @@ async function smTubuleAt(e) {
 }
 function goAnnotate(t) {
   $("sm").hidden = true;
+  SM.back = true; // "Back to the map" in Annotate reopens this map
   setView("annotate");
   $("f-source").value = t.source_folder;
   let note = "";
   if (!matches(t)) { $("f-queue").value = "all"; note = " The list is now “All accepted tubules” because this one was not in your list."; }
   S.current = t.tubule_id;
   buildQueue(true);
-  toast(`Tubule #${t.label} of ${SM.section}.${note}`, false, 3500);
+  toast(`Tubule #${t.label} of ${SM.section}.${note} Press M to go back to the map.`, false, 4500);
+}
+function reopenMap() {
+  if (!SM.sourceName) return;
+  openSectionMap(SM.sourceName, SM.folder, SM.kind).catch((e) => toast("Section map: " + e.message, true));
 }
 function bindSectionMap() {
-  $("sm-close").addEventListener("click", () => { $("sm").hidden = true; });
-  $("sm").addEventListener("click", (e) => { if (e.target === $("sm")) $("sm").hidden = true; });
+  const close = () => { $("sm").hidden = true; };
+  $("sm-close").addEventListener("click", close);
+  $("sm").addEventListener("click", (e) => { if (e.target === $("sm")) close(); });
+  $("map-back").addEventListener("click", reopenMap);
   const setOverlay = (on) => { SM.overlay = on; $("sm-overlay").checked = on; if (SM.map) drawSectionMap(); };
   $("sm-overlay").addEventListener("change", () => setOverlay($("sm-overlay").checked));
   const cv = $("sm-canvas");
@@ -1290,17 +1366,117 @@ function bindSectionMap() {
     busy = true;
     try {
       const t = await smTubuleAt(e);
-      const count = t ? peopleOn(t.tubule_id) : 0;
-      const state = count ? `staged by ${count} ${count === 1 ? "person" : "people"}` : "not staged yet";
-      $("sm-hover").textContent = !t ? "Click a tubule to label it in Annotate."
+      let state;
+      if (t && SM.kind === "mine") {
+        const own = mineOf(t.tubule_id);
+        state = own && own.value ? `your stage ${nameOf(own.value)} · click to relabel` : "not staged by you · click to stage";
+      } else if (t) {
+        const count = peopleOn(t.tubule_id);
+        state = (count ? `staged by ${count} ${count === 1 ? "person" : "people"}` : "not staged yet") + " · click to label";
+      }
+      $("sm-hover").textContent = !t ? (SM.kind === "mine" ? "Click a tubule to relabel it, or to stage it, in Annotate." : "Click a tubule to label it in Annotate.")
         : !t.recommended ? `#${t.label} · flagged crop (not staged)`
-        : `#${t.label} · ${state} · click to label`;
+        : `#${t.label} · ${state}`;
     } finally { busy = false; }
   });
   document.addEventListener("keydown", (e) => {
     if ($("sm").hidden) return;
-    if (e.key === "Escape") { e.preventDefault(); $("sm").hidden = true; }
+    if (e.key === "Escape") { e.preventDefault(); close(); }
     if (e.key.toLowerCase() === "o" && e.target.tagName !== "INPUT" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); setOverlay(!SM.overlay); }
+  });
+}
+
+// ---------- My Tubules (staging, owner 2026-11-23; decision 032) ----------
+// One card per section you have staged, each showing your own stages as
+// numerals. Click a card for the full map; click a tubule there to relabel it
+// or to stage one you have not done. Cards are drawn one at a time as they
+// scroll into view, from scaled-down copies of the pictures.
+const MT = { gen: 0, chain: Promise.resolve(), obs: null, width: 720 };
+
+async function scaledPixels(url, width, labels) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("no map for this section yet");
+  // Click maps hold tubule numbers in their colours: no colour conversion, nearest pixel only.
+  const bmp = await createImageBitmap(await r.blob(), labels ? { colorSpaceConversion: "none", premultiplyAlpha: "none" } : {});
+  const w = Math.min(width, bmp.width), h = Math.round((bmp.height * w) / bmp.width);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingEnabled = !labels;
+  if (!labels) g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+  return { w, h, d: g.getImageData(0, 0, w, h).data };
+}
+
+// Sections in the order of Progress: priority scoring samples, wild type, the rest.
+function orderedSections() {
+  const seen = new Map();
+  for (const t of S.tubules) if (!seen.has(t.source_name)) seen.set(t.source_name, t.source_folder);
+  const all = [...seen];
+  const grading = (S.cfg.grading_sections || []).filter((n) => seen.has(n)).map((n) => [n, seen.get(n)]);
+  const rest = all.filter(([n]) => !isGrading(n));
+  const wt = rest.filter(([n]) => isWildType(n)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+  return [...grading, ...wt, ...rest.filter(([n]) => !isWildType(n))];
+}
+
+function renderMine() {
+  if (!staging()) return;
+  const gen = ++MT.gen;
+  if (MT.obs) MT.obs.disconnect();
+  const grid = $("mine-grid");
+  grid.innerHTML = "";
+  const showAll = $("mine-all").checked;
+  let total = 0, sections = 0;
+  const cards = [];
+  for (const [name, folder] of orderedSections()) {
+    const tubs = S.tubules.filter((t) => t.source_name === name && inPool(t));
+    if (!tubs.length) continue;
+    const mine = tubs.filter((t) => { const m = mineOf(t.tubule_id); return m && m.value; }).length;
+    total += mine; sections += !!mine;
+    if (!mine && !showAll) continue;
+    const priority = isGrading(name);
+    const canvas = el("canvas", { "aria-label": `Your stages on ${sectionOf(name)}` });
+    const stat = el("div", { class: "meta", text: `${mine} of ${tubs.length} staged by you (${pct(mine / tubs.length)})` });
+    const card = el("button", { class: "mine-card" + (priority ? " priority" : ""), title: "Open the map of your stages" },
+      el("h3", { text: sectionOf(name) }), priority ? el("span", { class: "mine-tag", text: "Priority scoring sample" }) : "", canvas, stat);
+    card.addEventListener("click", () => openSectionMap(name, folder, "mine").catch((e) => toast("Section map: " + e.message, true)));
+    card.dataset.name = name;
+    grid.append(card);
+    cards.push(card);
+  }
+  $("mine-lede").textContent = total
+    ? `You have staged ${total} tubule(s) on ${sections} section(s). Each numeral is the stage you gave; only your own labels are shown. `
+      + "Click a section to open its map, then click a tubule to relabel it, or to stage one you have not done yet."
+    : "You have not staged any tubules yet. Tick the box below to see every section and start from its map, or use Annotate.";
+  legendMine($("mine-legend"));
+  if (!cards.length) { grid.append(el("p", { class: "meta", text: "Nothing to show yet." })); return; }
+  MT.obs = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      MT.obs.unobserve(en.target);
+      paintCard(en.target, gen);
+    }
+  }, { rootMargin: "300px" });
+  for (const c of cards) MT.obs.observe(c);
+}
+
+function paintCard(card, gen) {
+  MT.chain = MT.chain.then(async () => {
+    if (gen !== MT.gen) return; // the view was redrawn meanwhile
+    const name = card.dataset.name, section = sectionOf(name);
+    try {
+      const map = await scaledPixels(sectionFile(section, "map"), MT.width, true);
+      const ov = await scaledPixels(sectionFile(section, "overview"), MT.width, false);
+      if (gen !== MT.gen) return;
+      if (map.w !== ov.w || map.h !== ov.h) throw new Error("overview and click map sizes differ");
+      const cv = card.querySelector("canvas");
+      paintSection(cv, map, ov, sectionColours(name, "mine"));
+      cv.style.aspectRatio = `${map.w} / ${map.h}`;
+      card.classList.add("painted");
+    } catch (e) {
+      card.querySelector("canvas").replaceWith(el("p", { class: "meta mine-missing", text: "No map for this section: " + e.message }));
+    }
   });
 }
 
@@ -1526,7 +1702,8 @@ function renderHelp() {
        ["B", "Can't stage / bad crop"]]
     : staging()
     ? [["1", "Stage I"], ["2 or 3", "Stage II–III"], ["4 … 9", "Stages IV … IX"], ["0", "Stage X"], ["-", "Stage XI"], ["=", "Stage XII"],
-       ["B", "Can't stage / bad crop"], ["T", "Paper reading matches the handwriting"], ["F, then a stage key", "Correct the paper reading"]]
+       ["B", "Can't stage / bad crop"], ["T", "Paper reading matches the handwriting"], ["F, then a stage key", "Correct the paper reading"],
+       ["M", "Back to the section map, after opening a tubule from one"]]
     : S.cfg.verdicts.map((v) => [v[2], v[1]]);
   rows.push(["→ or Space", "Skip to the next tubule"], ["←", "Go back one"], ["Delete", "Clear your label"], ["O", "Outline on/off"],
     ["Mouse wheel / drag", "Zoom / pan; double-click resets"]);
@@ -1563,7 +1740,8 @@ async function boot() {
   $("clear").addEventListener("click", clearMine);
   $("paper-ok").addEventListener("click", confirmTranscription);
   $("paper-fix").addEventListener("click", () => { S.fixing = true; $("paper-fixing").hidden = false; });
-  $("f-source").addEventListener("change", () => buildQueue());
+  $("f-source").addEventListener("change", () => { SM.back = false; $("map-back").hidden = true; buildQueue(); });
+  $("mine-all").addEventListener("change", renderMine);
   $("f-queue").addEventListener("change", () => buildQueue());
   $("ov-section").addEventListener("change", () => renderOverview());
   $("ov-show").addEventListener("change", () => renderOverview());
@@ -1582,11 +1760,11 @@ async function boot() {
   const savedId = hashId || (store.get("session") || {}).id;
   if (savedId) {
     try {
-      await startSession(await api("/api/session?id=" + savedId));
+      await startSession(await api("/api/session?id=" + savedId), true);
       const v = (location.hash.match(/view=(\w+)/) || [])[1];
       const tab = (location.hash.match(/tab=(\w+)/) || [])[1]; // e.g. #view=overview&tab=eyespy
       if (tab) store.set("ov-tab", tab);
-      if (v && $("view-" + v) && !(v === "overview" && !review())) setView(v);
+      if (v && $("view-" + v) && !(v === "overview" && !review()) && !(v === "mine" && !staging())) setView(v);
       return;
     } catch { /* ended */ }
   }

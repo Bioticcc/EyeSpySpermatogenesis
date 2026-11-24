@@ -250,11 +250,13 @@ def test_labels_are_anonymous_on_the_page(server, ws):
     # without a session nothing is "mine"
     anon = json.loads(call(base, "/api/labels?mode=staging")[1])
     assert not any(r["mine"] for r in anon)
-    # the only per-person figures: counts, in total and per stage
-    people = json.loads(call(base, "/api/progress?mode=staging")[1])
-    got = {(p["name"], p["origin"]): (p["n"], p["values"]) for p in people}
-    assert got[("Ann", "web")] == (1, {"IV": 1})  # candidate-2 is flagged: not counted
-    assert got[("Yeongseok", "paper")] == (1, {"VI": 1})
+    # decision 032: progress counts per origin only, never per person or by name
+    raw_progress = call(base, "/api/progress?mode=staging")[1]
+    for name in (b"Ann", b"Bob", b"Yeongseok", b"name", b"annotator"):
+        assert name not in raw_progress
+    got = {p["origin"]: (p["n"], p["values"]) for p in json.loads(raw_progress)}
+    # candidate-2 is flagged: not counted
+    assert got == {"web": (2, {"IV": 1, "V": 1}), "paper": (1, {"VI": 1})}
     # no CSV download on the page; review files lose their names
     assert call(base, "/api/export.csv")[0] == 404
     (ws / "review" / "eyespy").mkdir(parents=True)
@@ -305,12 +307,16 @@ def test_scoring_samples_send_neither_names_nor_other_peoples_stages(server):
     app.store.set_label(plain, "staging", "Bob", "IX", origin=PAPER)
     paper = [r for r in rows("", plain) if r["origin"] == PAPER][0]
     assert paper["repeat"] is True and paper["value"] == "IX"
-    # per-person totals count the sheet; the per-stage figures leave it out
-    people = json.loads(call(base, "/api/progress?mode=staging")[1])
-    bob = next(p for p in people if p["name"] == "Bob")
-    assert (bob["n"], bob["values"]) == (2, {"IX": 1})
-    config = json.loads(call(base, "/api/config")[1])
-    assert config["grading_sections"] == list(GRADING_SECTIONS)
+    # totals count the sheet; the per-stage figures leave it out
+    totals = json.loads(call(base, "/api/progress?mode=staging")[1])
+    web = next(p for p in totals if p["origin"] == "web")
+    assert (web["n"], web["values"]) == (4, {"IV": 1, "IX": 1})
+    raw_config = call(base, "/api/config")[1]
+    assert json.loads(raw_config)["grading_sections"] == list(GRADING_SECTIONS)
+    # decision 032: the start page lists no names, so the config carries none
+    assert "annotators" not in json.loads(raw_config)
+    assert str(app.workspace).encode() not in raw_config  # no paths (folder names)
+    assert b"Ann" not in raw_config and b"Bob" not in raw_config
 
 
 def test_online_list_is_not_served_through_the_tunnel(server):

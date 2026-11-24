@@ -263,3 +263,19 @@ a.nav-item { text-decoration: none; }
 .main-content:has(> #guest-banner:not([hidden])) > section { flex-shrink: 0; }
 /* Progress figures: plain text on the page background, no boxes (owner) */
 #metrics .metric-card { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 0.4rem 0; }
+
+/* My Tubules: one card per section with your own stages as numerals (owner, 2026-11-23) */
+#view-mine.page-stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.mine-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.mine-card { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.7rem 0.8rem; text-align: left;
+  font: inherit; color: inherit; background: var(--paper); border: 2px solid var(--line);
+  border-radius: var(--radius-panel); cursor: pointer; }
+.mine-card:hover { border-color: var(--green-500); }
+.mine-card:focus-visible { outline: 3px solid var(--green-500); outline-offset: 2px; }
+.mine-card.priority { border-color: var(--green-800); background: var(--green-100); }
+.mine-card h3 { margin: 0; font-family: Georgia, serif; font-weight: 500; font-size: 1.1rem; color: var(--green-950); }
+.mine-card .mine-tag { align-self: flex-start; font-size: 0.72rem; padding: 1px 8px; border-radius: 999px;
+  background: var(--green-800); color: #fff; }
+.mine-card canvas { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 6px; background: #eef1ef; }
+.mine-card .meta { margin: 0; }
+.mine-missing { padding: 2rem 0.5rem; text-align: center; }

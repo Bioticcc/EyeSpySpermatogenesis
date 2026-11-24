@@ -53,7 +53,9 @@ throwaway copy of the database; pictures go to the Git-ignored `WORKSPACE/guide/
 4. **Log out** when you finish. That saves a CSV of all labels.
 
 **Lists.** "Not staged by me" (default) shows tubules nobody has staged first,
-then the rest. Staging shows accepted (unflagged) crops only; segmentation
+then the rest. In staging, Annotate opens on a Priority Scoring Sample: the first
+one with tubules you have not staged, or all sections once both are done
+(decision 032). After a reload the tab keeps the section and list it had. Staging shows accepted (unflagged) crops only; segmentation
 review shows every candidate.
 
 **Guest mode** (owner, 2026-11-17). For people who only want to look. The page
@@ -66,12 +68,14 @@ discards them too. Correcting paper readings (F / T) needs a named login.
 "Guest" is reserved and cannot be used as an annotator name.
 
 **Anonymous labels** (decision 030, 2026-11-17). The page never shows who gave
-which label. The only per-person figure is on **Progress**: the *By annotator*
-table of how many labels each person has given (paper counted separately). *Labels
-per stage* splits each stage into on-screen and paper labels and leaves out the
+which label, and since decision 032 (2026-11-24) no name appears anywhere on the
+page: the start page lists none and Progress has no *By annotator* table. There is
+no password, so a name is all that keeps one person's labels (and My Tubules) from
+another; keeping names off the page keeps that working. *Labels per stage* splits each stage into on-screen and paper labels and leaves out the
 priority scoring samples. Model-review scores are pooled over all reviewers, and there is no CSV download
 on the page. The server enforces this: `/api/labels` carries no names, only
-whether a label is the caller's own; review files are served with names removed.
+whether a label is the caller's own; `/api/progress` counts per origin, not per
+person; `/api/config` lists no names; review files are served with names removed.
 Names stay in `labels.sqlite`, its backups and the logout exports, which only the
 owner sees (`scripts/sync.sh pull`).
 
@@ -83,7 +87,16 @@ stage they gave. Uncoloured tubules have not been staged yet, and dark grey ones
 are flagged crops that are not staged. Untick **Overlay** (or press O) to see the section as
 scanned, without outlines or colours. Click a tubule to open it in Annotate and label it; labelling then carries
 on through the list as normal (if the tubule is not in your current list, the
-list switches to "All accepted tubules").
+list switches to "All accepted tubules"). **Back to the map** in the Annotate toolbar (or M) reopens
+the same map.
+
+**My Tubules (staging, decision 032).** One card per section you have staged,
+in the order of Progress, each showing *your own* stages as coloured numerals
+on the section (II–III is written "II"; grey = can't stage, dark grey = flagged
+crop, uncoloured = not staged by you). Nobody else's stages appear. Tick "Also
+show sections you have not started" for the rest. Click a card for the full
+map, then a tubule to open it in Annotate: relabel it, or stage one you have
+not done to fill in the map; M returns to the map.
 
 **Priority scoring samples (decision 031).** "By section" has two categories:
 **Priority Scoring Samples** (`#66_Naive-P61_1.tif` and `#66_Naive-P61_2.tif`, each

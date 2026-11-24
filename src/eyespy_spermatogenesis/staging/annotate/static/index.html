@@ -18,6 +18,7 @@
     </div>
     <nav aria-label="Primary navigation" id="nav" hidden>
       <button class="nav-item active" data-view="annotate"><span class="nav-glyph">◉</span>Annotate</button>
+      <button class="nav-item" data-view="mine" id="nav-mine" hidden><span class="nav-glyph">▣</span>My Tubules</button>
       <button class="nav-item" data-view="overview" id="nav-overview" hidden><span class="nav-glyph">▦</span>Overview</button>
       <button class="nav-item" data-view="progress"><span class="nav-glyph">▤</span>Progress</button>
       <button class="nav-item" data-view="help"><span class="nav-glyph">?</span>Keys &amp; help</button>
@@ -57,7 +58,6 @@
         </div>
         <label class="field-label" for="name">Your name</label>
         <input id="name" class="text-input" autocomplete="off" maxlength="60">
-        <div id="recent-names" class="chips"></div>
         <p class="field-label">Mode</p>
         <div class="mode-cards">
           <label class="mode-card"><input type="radio" name="mode" value="staging" checked>
@@ -78,6 +78,7 @@
         <label>Section <select id="f-source"></select></label>
         <label>Show <select id="f-queue"></select></label>
         <button class="button secondary small" id="seg-back" hidden>▦ Back to grid (Esc)</button>
+        <button class="button secondary small" id="map-back" hidden title="Open the section map again">▦ Back to the map (M)</button>
         <span id="position" class="position"></span>
         <span class="spacer"></span>
         <button class="button secondary" id="prev" title="Previous (←)">← Back</button>
@@ -157,7 +158,20 @@
       <div class="metric-row" id="metrics"></div>
       <div class="panel"><h2>By section</h2><div class="table-wrap"><table id="by-source"></table></div></div>
       <div class="panel" id="stage-panel"><h2>Labels per stage</h2><div id="stage-bars"></div></div>
-      <div class="panel"><h2>By annotator</h2><div class="table-wrap"><table id="by-person"></table></div></div>
+    </section>
+
+    <!-- My Tubules (staging, owner 2026-11-23): every section you have staged, with your own stages as numerals (decision 032) -->
+    <section id="view-mine" class="page-stack" hidden>
+      <header class="page-header"><div>
+        <p class="eyebrow">My Tubules</p>
+        <h1>Tubules you have staged</h1>
+        <p class="lede" id="mine-lede"></p>
+      </div></header>
+      <div class="toolbar">
+        <label><input type="checkbox" id="mine-all"> Also show sections you have not started</label>
+      </div>
+      <div id="mine-legend" class="ov-legend"></div>
+      <div id="mine-grid" class="mine-grid"></div>
     </section>
 
     <!-- Model review overview -->
@@ -308,7 +322,6 @@
       To keep them, type the name to save them under. Leave it empty to discard them.</p>
     <label class="field-label" for="guest-name">Name</label>
     <input id="guest-name" class="text-input" autocomplete="off" maxlength="60">
-    <div id="guest-names" class="chips"></div>
     <div id="guest-save-error" class="inline-error" hidden></div>
     <div class="guest-save-actions">
       <button class="button primary" id="guest-save-ok">Save and log out</button>

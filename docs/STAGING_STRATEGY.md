@@ -2,11 +2,13 @@
 
 Staging is a separate consumer of isolated tubules. Label taxonomy: 11
 classes (I, II–III, IV–XII) plus "can't stage" (decision 020). Current state
-(2026-11-13): the primary strategy is [EyeSpy](#eyespy-primary-strategy-2026-11-13)
+(2026-12-04): the primary strategy is [EyeSpy](#eyespy-primary-strategy-2026-11-13)
 (H-optimus-0 + DINOv2-L frozen features, our own classifier; decision 027).
-**EyeSpy_v1** (paper labels only, 83.1% exact leave-one-section-out) is the
-model in use; adding the first on-screen labels made it worse (v2 and the label
-experiments below), pending a check of the on-screen labels.
+**[EyeSpy_v3 - Smoothed (k=12, λ=0.30)](#eyespy_v3-2026-12-04)** is the model in
+use (owner, 2026-12-04; decision 034): 78.9% exact leave-one-section-out. It
+replaces EyeSpy_v1, which is slightly better on its own eight sections but much
+worse on the ten new ones. Adding the first on-screen labels had made v1 worse
+(v2 and the label experiments below).
 
 ## Plan: five rounds (owner, 2026-11-09)
 
@@ -574,3 +576,50 @@ model review now compares **EyeSpy_v1 vs EyeSpy_v2** (run `eyespy-v1-vs-v2`;
 review runs. Every one has a paper stage from Yeongseok, so his on-screen
 answers there measure his own paper-to-screen difference stage by stage, and
 score both models against an independent eye. No answers yet.
+
+### EyeSpy_v3 (2026-12-04)
+
+Training labels: Yeongseok's paper labels on 18 sections (v1's 8, 1723 tubules,
+plus 10 new microscope-staged sheets, 2347 tubules) and the Expert's 16 on-screen
+labels on the two #66 sections at weight 10 (fixed before any result; decision
+033). Not used: Dev labels, another Annotator's 2 on the #66 sections, and
+Yeongseok's on-screen labels (#105/#106 use the paper labels). The paper reads are Claude's transcriptions
+and have not been checked by a person.
+
+All scores are leave-one-section-out, except v1 on the ten new sections, where
+its saved checkpoint is used (it never saw them).
+
+| Model | v1's 8 sections, exact / balanced (n=1723) | 10 new sections, exact / balanced (n=2347) | Everything it was trained on, exact / balanced |
+|---|---|---|---|
+| EyeSpy_v1 | **0.831** / 0.732 | 0.594 / 0.648 | 0.831 / 0.732 |
+| EyeSpy_v3 | 0.800 / 0.695 | 0.767 / 0.781 | 0.780 / 0.771 |
+| EyeSpy_v3 - Smoothed (k=12, λ=0.30) | 0.809 / 0.712 | **0.776** / 0.786 | 0.789 / 0.777 |
+| EyeSpy_v3 - Class weighted | 0.785 / 0.699 | 0.764 / 0.784 | 0.772 / 0.777 |
+| Experiment: no-expert-labels | 0.799 / 0.695 | 0.773 / 0.789 | 0.784 / 0.776 |
+
+- **New sections: v3 beats v1 by 17.3 points** (95% CI +11.5 to +23.1), and on
+  each of the ten. v1 does worst where it had few examples: IV 0.38 → 0.84,
+  V 0.26 → 0.75, IX 0.42 → 0.76.
+- **v1's sections: v3 is 3.1 points lower** (95% CI −7.4 to −0.1). Most of the
+  loss is #108 (0.889 → 0.719). Recall falls for IV (0.52 → 0.39, n=23), V
+  (0.62 → 0.30, n=47) and II–III (0.89 → 0.80).
+- **The two paper batches differ by a fraction of a stage.** v1 stages the new
+  sheets early (37% one or more stages early, 3% late). A model trained only on
+  the new sheets stages v1's sections late (24% late, 4% early; 72% exact).
+  Either Yeongseok's boundaries moved between batches, or each batch simply
+  lacks examples of the other's stages (v1's sections are 59% I–III, the new
+  ones 9%). These scores cannot separate the two. Yeongseok re-staging some
+  tubules of an old section (#108 is the best choice) would.
+- **v3 was trained on other sheets of the new batch**, so part of its gain may
+  be learning that batch's boundaries, not better staging in general.
+- **The Expert's 16 labels make almost no difference** (78.1% with them, 78.4%
+  without, over all 18 paper sections; no interval computed). v1 and the model
+  without the Expert's labels both match 9 of those 16. Scores on the #66 sections are not
+  a fair test of v3: both sections are from one animal.
+
+**EyeSpy_v3 - Smoothed replaces EyeSpy_v1 as the model in use** (owner,
+2026-12-04; decision 034). The next version is compared with it.
+
+The model review now compares **EyeSpy_v1 vs EyeSpy_v3** (plain models; run
+`eyespy-v1-vs-v3`) on the same 164 tubules as before. They all come from v1's
+eight sections, so the review does not show v3's gain on the new ones.

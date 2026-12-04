@@ -3,7 +3,7 @@
 Usage::
 
     python -m eyespy_spermatogenesis.staging.round1.data WORKSPACE OUT_DIR [--jobs 6] \
-        [--origin paper|web] [--annotator Yeongseok]
+        [--origin paper|web] [--annotator Yeongseok] [--exclude EARLIER_OUT_DIR]
 
 Reads staging labels of one origin (default ``paper``; ``web`` = labels made
 on the annotation page, used by EyeSpy from 2026-11-13, decision 027) from
@@ -11,7 +11,8 @@ on the annotation page, used by EyeSpy from 2026-11-13, decision 027) from
 and writes, for every labelled candidate, the native-resolution crop
 (``crops/<id>.png``, lossless) and its v0.5 outline mask (``masks/<id>.png``)
 read from the original TIFF, plus ``labels.csv``. Originals are only read.
-Existing crops are reused, so the command is safe to repeat.
+Existing crops are reused, so the command is safe to repeat. ``--exclude``
+skips tubules already in an earlier export, so only new labels need embedding.
 """
 
 from __future__ import annotations
@@ -137,8 +138,12 @@ def export(
     jobs: int = 6,
     origin: str = "paper",
     annotator: str = "Yeongseok",
+    exclude: Path | None = None,
 ) -> list[dict]:
     rows = load_labels(workspace, annotator, origin)
+    if exclude:
+        earlier = {r["tubule_id"] for r in read_table(exclude)}
+        rows = [r for r in rows if r["tubule_id"] not in earlier]
     (out_dir / "crops").mkdir(parents=True, exist_ok=True)
     (out_dir / "masks").mkdir(parents=True, exist_ok=True)
     by_run = defaultdict(list)
@@ -162,6 +167,7 @@ def export(
                 "rows": len(rows),
                 "origin": origin,
                 "annotator": annotator,
+                "excludes_tubules_of": str(exclude) if exclude else None,
                 "note": "Native-resolution crops (lossless PNG) and v0.5 outline "
                 "masks; originals unchanged. Labels are unchecked "
                 + ("transcriptions." if origin == "paper" else "on-screen labels."),
@@ -188,8 +194,9 @@ def main(argv=None):
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--origin", choices=("paper", "web"), default="paper")
     p.add_argument("--annotator", default="Yeongseok")
+    p.add_argument("--exclude", type=Path, metavar="EARLIER_OUT_DIR")
     a = p.parse_args(argv)
-    rows = export(a.workspace, a.out_dir, a.jobs, a.origin, a.annotator)
+    rows = export(a.workspace, a.out_dir, a.jobs, a.origin, a.annotator, a.exclude)
     print(f"{len(rows)} labelled candidates -> {a.out_dir}")
 
 

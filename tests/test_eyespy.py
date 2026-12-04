@@ -50,6 +50,14 @@ def test_checkpoint_round_trip_with_and_without_smoothing(tmp_path):
     np.testing.assert_allclose(sm.vectors(feats, centres, sections), expect)
 
 
+@pytest.fixture(autouse=True)
+def roles(tmp_path, monkeypatch):
+    f = tmp_path / "annotator_roles.json"
+    f.write_text(json.dumps({"Expert": ["Test Expert"], "Dev": ["Test Dev"]}))
+    monkeypatch.setattr(es, "ROLES_FILE", f)
+    return f
+
+
 # ---------------------------------------------------------------- end to end
 def make_source(root, sections, origin, rng, run_parent):
     data, emb = root / "data", root / "emb"
@@ -229,3 +237,64 @@ def test_section_maps_for_every_workspace_section(setup):
         assert m.shape[:2] == (ov.height, ov.width)
         lab = m[..., 0].astype(int) + 256 * m[..., 1].astype(int)
         assert set(np.unique(lab)) == set(range(2 * K + 1))  # background + labels
+
+
+def set_annotator(data, name):
+    info = json.loads((data / "data.json").read_text())
+    (data / "data.json").write_text(json.dumps(info | {"annotator": name}))
+
+
+def test_dev_labels_are_never_trained_on(setup):
+    _, _, paper, web = setup
+    set_annotator(web[0], " test dev")
+    with pytest.raises(SystemExit, match="never train"):
+        es.Dataset([paper, web])
+
+
+def test_roles_come_from_the_local_file(setup, roles):
+    _, _, paper, web = setup
+    assert es.role_of("test expert ") == es.EXPERT
+    assert es.role_of("Test Dev") == es.DEV
+    assert es.role_of("Someone new") == es.ANNOTATOR
+    set_annotator(web[0], "Test Expert")
+    assert [s["role"] for s in es.Dataset([paper, web]).sources] == [
+        es.ANNOTATOR,
+        es.EXPERT,
+    ]
+    roles.unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        es.Dataset([paper, web])
+
+
+def test_grading_sections_train_only_through_experts():
+    grading = {"#66_Naive-P61_1", "#105_x"}
+    es.check_allowed(es.EXPERT, grading)
+    es.check_allowed(es.ANNOTATOR, {"#105_x"})
+    with pytest.raises(SystemExit, match="priority scoring"):
+        es.check_allowed(es.ANNOTATOR, grading)
+
+
+def test_new_version_is_scored_on_shared_and_unseen_sections(setup, tmp_path):
+    ws, ckpt, paper, _ = setup
+    es.train(1, [paper], ws, ckpt, samples=["#1_a"])
+    reg = json.loads((ckpt / "registry.json").read_text())
+    reg["model_in_use"] = "EyeSpy_v1"
+    (ckpt / "registry.json").write_text(json.dumps(reg))
+    rng = np.random.default_rng(5)
+    more = make_source(tmp_path / "more", ["#5_e"], "paper", rng, tmp_path / "runs2")
+    ds = es.Dataset([paper, more])
+    for e in reg["models"]:  # plain, smoothed and class weighted
+        t = es.unseen_section_test(ds, ds.y, ckpt, e)
+        assert t["reference"] == e["name"]
+        assert t["sections"] == ["#5_e"] and t["this_model"]["acc"] == 1
+    # A smoothed model in use is run with its own k and λ.
+    e = next(m for m in reg["models"] if m["variant"] == "smoothed")
+    e["settings"]["smoothing"] |= {"k": 4, "lam": 0.6}
+    t = es.unseen_section_test(ds, ds.y, ckpt, e)
+    new = ds.g == "#5_e"
+    want = es.EyeSpyModel.load(ckpt / e["checkpoint"], 4, 0.6).predict(
+        {k: v[new] for k, v in ds.x.items()}, ds.centres[new], ds.g[new]
+    )
+    assert t["reference_model"]["acc"] == (want == ds.y[new]).mean()
+    first = es.first_version_ids(reg, ckpt)
+    assert len(first) == 3 * 2 * K and not any(i.startswith("#5_e") for i in first)

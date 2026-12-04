@@ -90,7 +90,7 @@ def test_load_labels_reads_paper_labels(tmp_path):
         origin=PAPER,
         detail={"needs_check": False, "transcribed_by": "R"},
     )
-    s.set_label("sha/series-0/candidate-2", "staging", "Adam", "I")  # web: ignored
+    s.set_label("sha/series-0/candidate-2", "staging", "Dev", "I")  # web: ignored
     s.close()
     rows = data.load_labels(tmp_path)
     assert len(rows) == 1

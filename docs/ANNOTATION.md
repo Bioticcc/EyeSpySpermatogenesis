@@ -132,16 +132,17 @@ labels (mode `model_review`, not staging labels); the CSV has extra columns for
 the review run, paper stage and both models' stages. **Progress** shows each
 model's and the paper's agreement with each reviewer.
 
-**Current A/B pair (from 2026-11-13): EyeSpy_v1 vs EyeSpy_v2** (review run
-`eyespy-v1-vs-v2`, decision 027). Earlier runs compared round 1's and round 3's
-extractors (UNI2-h vs H-optimus-0); they stay in the database. The page always
+**Current A/B pair (from 2026-12-04): EyeSpy_v1 vs EyeSpy_v3** (review run
+`eyespy-v1-vs-v3`, decision 027). Earlier runs compared EyeSpy_v1 vs v2, and
+round 1's and round 3's extractors (UNI2-h vs H-optimus-0); they stay in the
+database. The page always
 uses the newest run. Every run holds the same 164 tubules, so answers carry
 over. A new EyeSpy pair (no server restart needed; reload the page):
 
 ```bash
 .venv/bin/python -m eyespy_spermatogenesis.staging.eyespy review \
   --workspace outputs/staging-annotation-2026-11-06-01 \
-  --models EyeSpy_v1 EyeSpy_v2
+  --models EyeSpy_v1 EyeSpy_v3
 ```
 
 Any two names from `Model_Checkpoints/registry.json` work, including
@@ -331,3 +332,10 @@ sheet:
 
 The v2 script's own numeral reads are not reliable; the transcription step
 replaces them.
+
+**Sheets without circles or a legend** (the ten microscope-staged sheets of
+2026-12-04) use `outputs/paper-alignment-2026-12-04-01/` instead:
+`paper_align_v3.py all`, `transcribe_v3.py prep`, read by eye into
+`transcription.txt`, `second_look.py` (a classifier trained on the other sheets
+re-reads every mark; look again at what it disputes), `transcribe_v3.py apply`,
+`checks.py`, then `paper_import`. See its `RUN_NOTES.md`.

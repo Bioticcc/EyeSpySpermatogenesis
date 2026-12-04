@@ -18,14 +18,26 @@
   page's labels. All new tests use EyeSpy. Every saved model goes in
   `Model_Checkpoints/registry.json` (Git-ignored, never overwritten) as
   `EyeSpy_vN` plus `- Smoothed (k, λ)` and `- Class weighted` (comparison)
-  variants; experiments are tagged. **EyeSpy_v1 (paper labels only) is the
-  model in use**; v2 and the label experiments with Yeongseok's on-screen
+  variants; experiments are tagged. **EyeSpy_v3 -
+  Smoothed (k=12, λ=0.30) is the model in use** (owner, 2026-12-04; decision
+  034; `model_in_use` in the registry); v2 and the label experiments with Yeongseok's on-screen
   labels were worse (the on-screen labels run about half a stage later), so
-  check those labels before adding more. SATINN (round 2) and UNI2 (round 3;
+  check those labels before adding more. **EyeSpy_v3** (2026-12-04, 18 paper
+  sections + the Expert's labels) is far better than v1 on the ten new sections (77% vs 59%)
+  and 3 points lower on v1's eight. SATINN (round 2) and UNI2 (round 3;
   **research only, never releasable: decision 025.** Keep the ⚠ notice on
   every doc or result that uses UNI2; never commit its weights, embeddings or
   heads) stay as reference models; round 4 is paused. Details:
   `docs/STAGING_STRATEGY.md`; commands: `docs/ANNOTATION.md`.
+- **Whose labels train EyeSpy** (owner, 2026-12-04; decision 033; v3 and every
+  later version): **Dev** labels are tests, **never train on them**. **Expert**
+  labels are always included, with a weight boost, even though they are on the
+  priority scoring samples. Everyone else is an **Annotator**. Record who was
+  included and each weight in `Model_Checkpoints/registry.json`.
+- **Use role names, not people's names** (owner, 2026-12-04): this repository is
+  public, so docs, code, tests and commit messages say Expert, Annotator or Dev.
+  Yeongseok is the one exception. Who is who is only in the Git-ignored
+  `Model_Checkpoints/annotator_roles.json`; training stops without it.
 - At the start of each staging session run
   `.venv/bin/python scripts/check_new_staging_inputs.py`. If it lists new
   Yeongseok TIFFs or sheets, **tell the owner** (they decide on a retrain).
@@ -47,12 +59,13 @@
   `docs/ANNOTATION.md`, decisions 020-024, 028). Workspace
   `outputs/staging-annotation-2026-11-06-01/`; never delete its
   `labels.sqlite`, `backups/` or `exports/`. On-screen labels were reset on
-  2026-11-09; it holds 2086 paper labels (8 sections) and, from 2026-11-12,
+  2026-11-09; it holds 4854 paper labels (18 sections; ten sheets added
+  2026-12-04) and, from 2026-11-12,
   Yeongseok's on-screen labels (#105 complete, #106 started). Back up
   `labels.sqlite` (sqlite backup API, into `backups/`) before writing to it
   from a script. Paper reads are
   transcriptions (machine: `outputs/paper-alignment-2026-11-06-01`; Claude:
-  `outputs/paper-alignment-2026-11-09-01`) until a person checks them.
+  `outputs/paper-alignment-2026-11-09-01` and `-2026-12-04-01`) until a person checks them.
   `pkill -f staging.annotate.server` also kills a shell whose command line
   contains that text; run it as its own command.
 - Confirmed: **mouse, PAS, FFPE, 40× native analysis detail**. PAS counterstain,

@@ -58,6 +58,7 @@ from pathlib import Path
 
 import numpy as np
 
+from eyespy_spermatogenesis.staging.annotate.store import GRADING_SECTIONS
 from eyespy_spermatogenesis.staging.experiments import (
     SMOOTH_K,
     SMOOTH_LAM,
@@ -97,6 +98,12 @@ EXTRACTORS = {
         "timm/vit_large_patch14_dinov2.lvd142m",
     ),
 }
+# Whose labels may train depends on their role (owner, 2026-12-04, decision 033):
+# Dev labels are only page tests; the priority scoring samples train only through
+# Experts. This Git-ignored file says who is who: {"Expert": [names], "Dev": [names]};
+# everyone else is an Annotator.
+EXPERT, ANNOTATOR, DEV = "Expert", "Annotator", "Dev"
+ROLES_FILE = DEFAULT_CHECKPOINTS / "annotator_roles.json"
 SMOOTH_NOTE = (
     "k and λ chosen per held-out section from its training sections (nested), "
     f"over k in {list(SMOOTH_K)} and λ in {list(SMOOTH_LAM)}"
@@ -136,7 +143,10 @@ class Dataset:
                 model, view, how = spec.split(":")
                 xs[spec].append(features(emb_dir, model, view, how, len(rows))[idx])
             origin = info.get("origin", "paper")
+            annotator = info.get("annotator", "Yeongseok")
             sel = [dict(rows[i], origin=origin) for i in idx]
+            role = role_of(annotator)
+            check_allowed(role, {r["section"] for r in sel})
             rows_all += sel
             shifts += [shift] * len(sel)
             weights += [weight] * len(sel)
@@ -145,7 +155,8 @@ class Dataset:
                     "data_dir": str(data_dir),
                     "emb_dir": str(emb_dir),
                     "origin": origin,
-                    "annotator": info.get("annotator", "Yeongseok"),
+                    "annotator": annotator,
+                    "role": role,
                     "labels_sha256": sha256(data_dir / "labels.csv"),
                     "n_evaluated": len(sel),
                     "sections": sorted({r["section"] for r in sel}),
@@ -180,6 +191,33 @@ class Dataset:
             "rule": "accepted (unflagged) crops with a stage, readings not "
             "flagged to check; 'can't stage' and unlabelled tubules excluded",
         }
+
+
+def role_of(annotator: str) -> str:
+    """Expert, Annotator or Dev. Stops without the roles file, because Dev labels
+    could not be told apart from real ones."""
+    if not ROLES_FILE.is_file():
+        raise SystemExit(
+            f"{ROLES_FILE} is missing: cannot tell whose labels may train."
+        )
+    roles = json.loads(ROLES_FILE.read_text(encoding="utf-8"))
+    who = annotator.strip().lower()
+    for role in (DEV, EXPERT):
+        if who in {n.strip().lower() for n in roles[role]}:
+            return role
+    return ANNOTATOR
+
+
+def check_allowed(role: str, sections: set[str]):
+    """Stop if decision 033 forbids training on labels of this role."""
+    if role == DEV:
+        raise SystemExit("Dev labels are tests; never train on them.")
+    grading = sections & {Path(s).stem for s in GRADING_SECTIONS}
+    if grading and role != EXPERT:
+        raise SystemExit(
+            f"{sorted(grading)} are priority scoring samples; only Expert labels "
+            "on them may be used for training (decisions 031 and 033)."
+        )
 
 
 def sha256(path: Path) -> str:
@@ -393,7 +431,7 @@ def previous_primary(reg: dict, version: int) -> dict | None:
 
 def compare_to(ds: Dataset, pred, ckpt: Path, entry: dict | None, variant: str):
     """Paired section-bootstrap interval vs the previous version's same variant
-    on the tubules both were scored on (paper sections)."""
+    on the tubules both were scored on, against this version's labels."""
     if not entry:
         return None
     z = np.load(ckpt / entry["folder"] / "predictions.npz")
@@ -411,6 +449,44 @@ def compare_to(ds: Dataset, pred, ckpt: Path, entry: dict | None, variant: str):
         "n": int(m.sum()),
         "exact": float((pred[m] == ds.y[m]).mean()),
         "exact_reference": float((ref == ds.y[m]).mean()),
+        "delta_exact_ci95": ca,
+        "delta_balanced_ci95": cb,
+    }
+
+
+def first_version_ids(reg: dict, ckpt: Path) -> set[str]:
+    """Paper tubules version 1 was scored on: the shared yardstick."""
+    m = next((m for m in reg["models"] if m["version"] == 1), None)
+    if m is None:
+        return set()
+    z = np.load(ckpt / m["folder"] / "predictions.npz")
+    return set(z["tubule_id"][z["origin"] == "paper"].tolist())
+
+
+def unseen_section_test(ds: Dataset, pred, ckpt: Path, entry: dict | None):
+    """Paper sections the model in use never saw: its saved checkpoint against
+    this version's leave-one-section-out stages, on the same tubules. A smoothed
+    model in use is run with its own k and λ."""
+    if not entry:
+        return None
+    seen = set(entry["training_data"]["per_section"])
+    m = np.array([o == "paper" and g not in seen for o, g in zip(ds.origin, ds.g)])
+    if not m.any():
+        return None
+    sm = entry["settings"]["smoothing"]
+    k, lam = (sm["k"], sm["lam"]) if sm["on"] else (0, 0.0)
+    model = EyeSpyModel.load(ckpt / entry["checkpoint"], k, lam)
+    ref = model.predict({s: v[m] for s, v in ds.x.items()}, ds.centres[m], ds.g[m])
+    ca, cb = bootstrap_ci(ds.y[m], ds.g[m], pred[m], ref)
+    return {
+        "reference": entry["name"],
+        "sections": sorted(set(ds.g[m].tolist())),
+        "this_model": metrics(ds.y[m], pred[m]),
+        "reference_model": metrics(ds.y[m], ref),
+        "reference_per_section": {
+            s: section_score(ds.y[m][ds.g[m] == s], ref[ds.g[m] == s])
+            for s in np.unique(ds.g[m])
+        },
         "delta_exact_ci95": ca,
         "delta_balanced_ci95": cb,
     }
@@ -534,6 +610,11 @@ def train(
     )
 
     prev = previous_primary(reg, version)
+    in_use = next(
+        (m for m in reg["models"] if m["name"] == reg.get("model_in_use")), None
+    )
+    first = first_version_ids(reg, ckpt)
+    shared = np.array([t in first for t in ds.ids])
     created = datetime.now().astimezone().isoformat(timespec="seconds")
     commit = git_commit()
     entries = []
@@ -551,6 +632,9 @@ def train(
         alph_n,
     ) in variants:
         sc = scores(ds, pred, samples)
+        sc["first_paper_sections"] = (
+            metrics(ds.y[shared], pred[shared]) if shared.any() else None
+        )
         ci_parent = None
         if parent:
             ca, cb = bootstrap_ci(ds.y, ds.g, pred, p_plain)
@@ -595,6 +679,10 @@ def train(
                     **sc,
                     "vs_parent": ci_parent,
                     "vs_previous_version": compare_to(ds, pred, ckpt, prev, variant),
+                    "vs_model_in_use": compare_to(ds, pred, ckpt, in_use, variant),
+                    "sections_unseen_by_model_in_use": unseen_section_test(
+                        ds, pred, ckpt, in_use
+                    ),
                 },
                 "note": note,
             }
@@ -747,11 +835,16 @@ def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
                             k: s[k]
                             for k in ("origin", "annotator", "n_evaluated", "sections")
                         }
+                        | {"weight": s.get("weight", 1)}
                         for s in m["training_data"]["sources"]
                     ],
                 },
                 "all": pick(ev["all"]),
-                "paper_sections": pick(ev["paper_sections"]),
+                # Same tubules for every model: version 1's paper sections.
+                "paper_sections": pick(
+                    ev.get("first_paper_sections") or ev["paper_sections"]
+                ),
+                "all_paper_sections": pick(ev["paper_sections"]),
                 "web_sections": pick(ev["web_sections"]),
                 "web_sections_original_labels": pick(
                     ev.get("web_sections_original_labels")

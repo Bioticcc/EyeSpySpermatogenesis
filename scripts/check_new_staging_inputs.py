@@ -6,7 +6,8 @@ Usage: .venv/bin/python scripts/check_new_staging_inputs.py [WORKSPACE]
 Checks (read-only):
   * TIFFs in ``Inputs/YeongSeok_Staging`` whose contents (sha256) are not a
     section in the workspace: they need segmenting and ``prepare``.
-  * Photos/scans in ``Inputs/Staging annotations`` not used by any
+  * Photos/scans in ``Inputs/Staging annotations`` (and its dated subfolders,
+    e.g. ``12.4.26/``) not used by any
     ``outputs/paper-alignment-*/**/summary.json``, and not listed as a known
     duplicate in ``outputs/paper-alignment-*/duplicates.json``: new paper
     sheets to align, transcribe and import (docs/ANNOTATION.md).
@@ -48,8 +49,8 @@ def main(workspace: Path) -> int:
         used.update(json.loads(d.read_text()))
     exts = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic"}
     new_sheets = [
-        p.name
-        for p in sorted(SHEETS.iterdir())
+        str(p.relative_to(SHEETS))
+        for p in sorted(SHEETS.rglob("*"))
         if p.suffix.lower() in exts and p.name not in used
     ]
 

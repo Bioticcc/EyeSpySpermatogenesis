@@ -232,7 +232,7 @@ access; Phase 2 compares isolation prototypes; Phase 3 establishes reliable
 extraction; Phase 4 evaluates staging; Phase 5 integrates batch workflows and
 eventual application packaging.
 
-- [Overview-first prototype](docs/OVERVIEW_PROTOTYPE.md)
+- [Overview-first prototype](docs/OVERVIEW_PROTOTYPE.md) and [how tubule extraction works](docs/TUBULE_EXTRACTION.md)
 - [Project plan](docs/PROJECT_PLAN.md) and [architecture](docs/ARCHITECTURE.md)
 - [Software evaluation](docs/history/SOFTWARE_EVALUATION.md) and [prototypes](docs/history/PROTOTYPES.md)
 - [Evaluation plan](docs/history/EVALUATION_PLAN.md) and [staging strategy](docs/STAGING_STRATEGY.md)

@@ -568,7 +568,10 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- views ----------
+// Model review shows the models only (owner, 2026-12-14): no Annotate, Progress or Keys & help.
+const REVIEW_HIDDEN = ["annotate", "progress", "help"];
 function setView(name) {
+  if (review() && REVIEW_HIDDEN.includes(name)) name = "overview";
   for (const v of ["login", "annotate", "mine", "overview", "progress", "help"]) $("view-" + v).hidden = v !== name;
   for (const b of document.querySelectorAll(".nav-item[data-view]")) b.classList.toggle("active", b.dataset.view === name);
   $("map-back").hidden = !(name === "annotate" && SM.back);
@@ -626,12 +629,13 @@ async function startSession(sess, resume = false) {
   $("who").append(el("span", { text: sess.guest ? "Guest (labels not saved)" : sess.name }), el("small", { text: staging() ? "Staging mode" : review() ? "Model review" : "Segmentation review" }));
   $("nav-overview").hidden = !review();
   $("nav-mine").hidden = !staging();
+  for (const v of REVIEW_HIDDEN) document.querySelector(`.nav-item[data-view="${v}"]`).hidden = review();
   SEG.single = false;
   $("seg-wrap").hidden = !seg();
   $("work").hidden = seg();
   $("seg-back").hidden = true;
   $("prev").hidden = seg(); $("next").hidden = seg();
-  if (review()) await loadReview();
+  S.preds = new Map(); // model review no longer stages tubules: nothing to load
   buildKeys();
   const fs = $("f-source");
   fs.innerHTML = "";
@@ -648,7 +652,7 @@ async function startSession(sess, resume = false) {
   if (f) { if ([...fs.options].some((o) => o.value === f.source)) fs.value = f.source; if ([...fq.options].some((o) => o.value === f.queue)) fq.value = f.queue; }
   await loadLabels();
   if (!f && staging()) fs.value = defaultSource();
-  // Model review opens on Overview, staging on Progress (owner, 2026-11-11).
+  // Model review shows Overview only (2026-12-14), staging opens on Progress (owner, 2026-11-11).
   setView(review() ? "overview" : staging() ? "progress" : "annotate");
   buildQueue();
 }
@@ -941,6 +945,7 @@ function renderOverviewTab(tab) {
 }
 
 const ES = { data: null };
+const AI_NAME = { opusmax: "Claude", codex: "Codex" };
 const ROLE = { primary: "primary", "settings variant": "settings", comparison: "comparison", experiment: "experiment" };
 
 async function loadEyeSpy() {
@@ -980,7 +985,8 @@ async function renderEyeSpy() {
     for (const m of models) {
       const p = m.panels[s.section];
       if (!p) continue;
-      cards.append(panelCard(m.name, `trained ${m.created.slice(0, 10)} on ${m.training.n} tubules`, base + (show === "agree" ? p.agree : p.stage),
+      const trained = m.training.unique_tubules ? `${m.training.unique_tubules} tubules, ${m.training.n} labels` : `${m.training.n} tubules`;
+      cards.append(panelCard(m.name, `trained ${m.created.slice(0, 10)} on ${trained}`, base + (show === "agree" ? p.agree : p.stage),
         `This section: exact ${pct(p.exact)}, within one ${pct(p.within1)} (n=${p.n})`, s.section, async () => eyespyCtx(s, models, m)));
     }
     const stages = s.stages.map((x) => x.replace("II-III", "II–III")).join(", ");
@@ -994,7 +1000,9 @@ async function renderEyeSpy() {
   t.append(el("tr", {}, ...["Model", "Training labels", "Smoothing", "Class weighting", "Exact", "Balanced", "Within one",
     "Paper sections exact", "Paper sections balanced", "Δ exact vs parent", "Δ exact vs previous version"].map((h) => el("th", { text: h }))));
   for (const m of models) {
-    const src = m.training.sources.map((x) => `${x.origin === "paper" ? "paper" : "on screen"} (${x.n_evaluated})`).join(" + ");
+    // AI annotators' labels (2026-12-14 experiments) are never in the label database: listed from the registry.
+    const ai = Object.entries(m.training.ai_judgments || {}).map(([k, v]) => `AI ${AI_NAME[k] || k} (${v.n}, weight ${v.weight})`);
+    const src = [...m.training.sources.map((x) => `${x.origin === "paper" ? "paper" : "on screen"} (${x.n_evaluated})`), ...ai].join(" + ");
     const nameCell = el("td", {}, m.name, el("span", { class: "es-role " + (ROLE[m.role] || ""), text: ROLE[m.role] || m.role }));
     const prev = m.vs_previous_version;
     t.append(el("tr", {}, nameCell, ...[src, smoothingText(m.settings.smoothing), m.settings.class_weighting ? "on" : "off",

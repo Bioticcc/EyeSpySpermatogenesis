@@ -623,3 +623,42 @@ its saved checkpoint is used (it never saw them).
 The model review now compares **EyeSpy_v1 vs EyeSpy_v3** (plain models; run
 `eyespy-v1-vs-v3`) on the same 164 tubules as before. They all come from v1's
 eight sections, so the review does not show v3's gain on the new ones.
+(From 2026-12-14 the page no longer runs A/B reviews: Model review shows the
+models only, decision 035.)
+
+### AI-label experiments under v3 (2026-12-14)
+
+**Question:** do labels from AI annotators help EyeSpy? Two AI annotators
+staged tubules from the crops: **Claude** (the "OpusMax" run of the blind
+staging test, 260 labels) and **Codex** (8682 labels, many on tubules no
+person has staged; with them the training set covers 9004 tubules, v3's 4086). Both learned from feedback against the paper stages, so
+their labels are not independent of the ground truth. Three experiments, each
+v3 Smoothed's human labels plus AI labels at weight 0.25 per label (fixed
+before training), with v3's ridge strength and smoothing reused per fold (no
+retuning), scored leave-one-section-out on the same 4086 human-labelled
+tubules as v3:
+
+| Model | v1's 8 sections, exact / balanced (n=1723) | 10 newer sections (n=2347) | All (n=4086) | Δ exact vs v3 Smoothed, 95% CI |
+|---|---|---|---|---|
+| EyeSpy_v3 - Smoothed (k=12, λ=0.30) | 0.809 / 0.712 | **0.776** / 0.786 | **0.789** / 0.777 | — |
+| Experiment: ai-claude | 0.809 / 0.709 | 0.774 / 0.785 | 0.788 / 0.777 | −0.4 to +0.2 |
+| Experiment: ai-codex | **0.831** / 0.739 | 0.693 / 0.720 | 0.751 / 0.734 | −7.1 to −0.4 |
+| Experiment: ai-claude-codex | 0.829 / 0.735 | 0.694 / 0.720 | 0.751 / 0.734 | −7.1 to −0.4 |
+
+- **No experiment beats v3 Smoothed**, which stays the model in use.
+- Claude's 260 labels change almost nothing (too few at weight 0.25).
+- Codex's labels pull predictions about a stage **earlier** (20% of tubules
+  staged early, 5% late; v3 Smoothed 11% and 10%). That suits v1's eight
+  sections (+2.2 points) and costs 8.3 points on the ten newer ones: the two
+  paper batches differ by a fraction of a stage (above), and Codex's labels
+  follow the older batch.
+- The combined experiment is Codex's result (15 tubules differ).
+
+**The AI labels are not in the annotation database and train no normal
+version** (owner, 2026-12-14; decision 036). The experiments are in
+`Model_Checkpoints/registry.json` (renamed from `EyeSpy_v3-Experimental - …`
+to the house format; the old names are kept as `renamed_from`) and on the
+Overview > EyeSpy tab. Training runner and method notes: `docs/AI_EXPERIMENTS.md`
+and `scripts/train_ai_experiments.py` (not in Git); AI labels and notes:
+`outputs/blind-staging-test-2026-12-11/` and
+`outputs/eyespy-v3-experimental-ai/`.

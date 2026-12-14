@@ -129,10 +129,10 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 .ov-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; font-size: .9rem; }
 .ov-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
 .ov-grid { display: flex; flex-direction: column; gap: 18px; margin-bottom: 16px; }
-.ov-row { background: var(--paper); border: 1px solid var(--green-100); border-radius: 8px; padding: 12px; }
+.ov-row { background: var(--paper); border: 1px solid var(--green-100); border-radius: 8px; padding: 12px; overflow-x: auto; }
 .ov-row-title { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--green-700); margin: 0 0 8px; }
 /* cards share the row's grid rows (subgrid): titles, images and stats align */
-.ov-cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: auto auto auto; column-gap: 12px; margin-left: -12px; }
+.ov-cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(170px, 1fr)); /* many models: the row scrolls sideways */ grid-template-rows: auto auto auto; column-gap: 12px; margin-left: -12px; }
 .ov-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; border-left: 1px solid var(--green-100); padding-left: 12px; }
 .ov-card:first-child { border-left-color: transparent; }
 .ov-card h3 { font-family: Georgia, serif; margin: 0; font-size: 1rem; color: var(--green-950); align-self: end; }

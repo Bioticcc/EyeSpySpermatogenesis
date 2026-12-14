@@ -122,34 +122,18 @@ the transcription of the paper, which is separate from your own stage. The
 
 ## Model review
 
-Judges staging models (decision 023 rounds) against the reviewer's own eye.
-Each review run shows a fixed, shuffled sample of tubules (up to 15 per paper
-stage). Press the stage you judge correct, with the same keys as Staging. The
-**Answers** panel shows the paper stage and Models A and B, which are shuffled
-per tubule; **Blind mode** hides them until you answer. Every prediction comes
-from a model that never saw the tubule's section. Answers are saved like other
-labels (mode `model_review`, not staging labels); the CSV has extra columns for
-the review run, paper stage and both models' stages. **Progress** shows each
-model's and the paper's agreement with each reviewer.
+**Model review shows the models only** (owner, 2026-12-14; decision 035): the
+Overview page, with no Annotate, Progress or Keys & help. Nothing is labelled
+in this mode.
 
-**Current A/B pair (from 2026-12-04): EyeSpy_v1 vs EyeSpy_v3** (review run
-`eyespy-v1-vs-v3`, decision 027). Earlier runs compared EyeSpy_v1 vs v2, and
-round 1's and round 3's extractors (UNI2-h vs H-optimus-0); they stay in the
-database. The page always
-uses the newest run. Every run holds the same 164 tubules, so answers carry
-over. A new EyeSpy pair (no server restart needed; reload the page):
+Until 2026-12-14 it was a blind A/B test: reviewers staged a fixed, shuffled
+sample of 164 tubules and then saw the paper stage and two models (the last
+pair was EyeSpy_v1 vs EyeSpy_v3, run `eyespy-v1-vs-v3`). Those runs and their
+answers stay in the database (mode `model_review`), and
+`eyespy review --models A B` still writes a run, but the page no longer shows
+one.
 
-```bash
-.venv/bin/python -m eyespy_spermatogenesis.staging.eyespy review \
-  --workspace outputs/staging-annotation-2026-11-06-01 \
-  --models EyeSpy_v1 EyeSpy_v3
-```
-
-Any two names from `Model_Checkpoints/registry.json` work, including
-smoothed, class-weighted and experiment models.
-
-**Overview** (model review only) has two tabs. Both name the models, so open
-them after blind review, not before.
+**Overview** (the Model review page) has two tabs.
 
 - **Method overview** shows a chosen section whole: the paper stages and
   every model of every tested method side by side, stage colours or agreement
@@ -202,6 +186,11 @@ M=eyespy_spermatogenesis.staging.round1.embed
   --source $E/data:$E/embeddings \
   --workspace outputs/staging-annotation-2026-11-06-01 --note "what changed"
 ```
+
+A model trained outside `train` (such as the 2026-12-14 AI-label
+experiments) gets its sample panels from its saved predictions:
+`eyespy panels --workspace WORKSPACE --model NAME` (repeatable; then
+`scripts/sync.sh push-files`).
 
 Label experiments save one plain model tagged "experiment" (the tab's
 Experiments box hides them): `--experiment SLUG` with source options

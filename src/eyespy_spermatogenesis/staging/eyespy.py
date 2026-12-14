@@ -21,6 +21,9 @@ Usage::
 
     python -m eyespy_spermatogenesis.staging.eyespy index --workspace WORKSPACE
 
+    python -m eyespy_spermatogenesis.staging.eyespy panels --workspace WORKSPACE \\
+        --model "EyeSpy_v3 - Experiment: ai-codex"
+
 ``train`` saves three models of one version and never overwrites one:
 
 * ``EyeSpy_vN``: the plain model (headline numbers);
@@ -830,6 +833,10 @@ def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
                 "training": {
                     "n": m["training_data"]["n"],
                     "per_stage": m["training_data"]["per_stage"],
+                    # Labels from AI annotators (2026-12-14 experiments): kept
+                    # out of the annotation database, counted here.
+                    "ai_judgments": m["training_data"].get("ai_judgments"),
+                    "unique_tubules": m["training_data"].get("unique_tubules"),
                     "sources": [
                         {
                             k: s[k]
@@ -883,6 +890,36 @@ def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
         )
     )
     write_maps(workspace)
+
+
+def panels_from_saved(workspace: Path, name: str, ckpt: Path = DEFAULT_CHECKPOINTS):
+    """Draw a saved model's sample panels from its ``predictions.npz``, for a
+    model trained outside ``train`` (the 2026-12-14 AI-label experiments), then
+    rebuild ``index.json``."""
+    from types import SimpleNamespace
+
+    from eyespy_spermatogenesis.staging.annotate.clickmaps import tubule_index
+
+    reg = load_registry(ckpt)
+    m = next((m for m in reg["models"] if m["name"] == name), None)
+    if m is None:
+        raise SystemExit(f"{name} is not in the registry")
+    z = np.load(ckpt / m["folder"] / "predictions.npz")
+    where = tubule_index(workspace)
+    ds = SimpleNamespace(
+        g=z["section"],
+        y=z["y"],
+        rows=[
+            {"source_folder": where[t][1], "label": where[t][2]}
+            for t in z["tubule_id"].tolist()
+        ],
+    )
+    variants = [str(v) for v in z["variants"]]
+    pred = z["preds"][variants.index(m["variant"])]
+    write_panels(
+        ds, workspace, reg["samples"], m["folder"], [(m["variant"], name, pred)]
+    )
+    write_index(workspace, ckpt)
 
 
 def pick(m):
@@ -1016,12 +1053,20 @@ def main(argv=None):
     i = sub.add_parser("index", help="rebuild the page's index.json from the registry")
     i.add_argument("--workspace", type=Path, required=True)
     i.add_argument("--checkpoints", type=Path, default=DEFAULT_CHECKPOINTS)
+    pn = sub.add_parser("panels", help="draw a saved model's sample panels")
+    pn.add_argument("--workspace", type=Path, required=True)
+    pn.add_argument("--checkpoints", type=Path, default=DEFAULT_CHECKPOINTS)
+    pn.add_argument("--model", required=True, action="append", metavar="NAME")
     r = sub.add_parser("review", help="blind A/B review run of two saved models")
     r.add_argument("--workspace", type=Path, required=True)
     r.add_argument("--checkpoints", type=Path, default=DEFAULT_CHECKPOINTS)
     r.add_argument("--models", nargs=2, required=True, metavar="NAME")
     r.add_argument("--run", help="run name (default eyespy-<a>-vs-<b>)")
     a = p.parse_args(argv)
+    if a.cmd == "panels":
+        for name in a.model:
+            panels_from_saved(a.workspace, name, a.checkpoints)
+        return
     if a.cmd == "review":
         review_run(a.workspace, a.models, a.checkpoints, a.run)
         return

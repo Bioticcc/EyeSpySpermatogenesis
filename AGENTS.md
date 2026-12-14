@@ -34,6 +34,11 @@
   labels are always included, with a weight boost, even though they are on the
   priority scoring samples. Everyone else is an **Annotator**. Record who was
   included and each weight in `Model_Checkpoints/registry.json`.
+  **AI annotators' labels** (Claude, Codex; decision 036) never go into
+  `labels.sqlite` or a normal version: tagged experiments only, unless the
+  owner says otherwise.
+- **Model review shows the models only** (decision 035): Overview, no
+  Annotate/Progress/Keys & help.
 - **Use role names, not people's names** (owner, 2026-12-04): this repository is
   public, so docs, code, tests and commit messages say Expert, Annotator or Dev.
   Yeongseok is the one exception. Who is who is only in the Git-ignored

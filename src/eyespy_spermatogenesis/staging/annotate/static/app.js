@@ -976,13 +976,23 @@ async function renderEyeSpy() {
   for (const [k, c] of Object.entries(show === "agree" ? d.agree_colours : d.colours)) {
     lg.append(el("span", {}, el("i", { style: `background:${c}` }), k.replace("II-III", "II–III")));
   }
-  // one row per sample section: ground truth, then every saved model
+  // Panels: the newest version's main models unless "See all models" is on (small laptop screens,
+  // 2026-12-15). The tables below always list every model; a row wider than the screen scrolls sideways.
+  const newest = Math.max(...models.map((m) => m.version));
+  const all = !!store.get("es-all");
+  const shown = all ? models : models.filter((m) => m.version === newest && m.role !== "experiment");
+  const hidden = models.length - shown.length;
+  const btn = $("es-all");
+  btn.textContent = all ? `Show v${newest} main models only` : `See all models (${hidden} more)`;
+  btn.setAttribute("aria-pressed", String(all));
+  btn.hidden = !all && !hidden;
+  // one row per sample section: ground truth, then the shown models
   const base = "/ws/review/eyespy/";
   for (const s of d.samples) {
-    const cards = el("div", { class: "ov-cards", style: `--cols:${1 + models.length}` });
+    const cards = el("div", { class: "ov-cards", style: `--cols:${1 + shown.length}` });
     cards.append(panelCard("Ground truth", s.truth_label.replace(/^Ground truth: /, ""), base + s.truth, "Reference labels; unchecked by a second person",
       s.section, async () => eyespyCtx(s, models, null)));
-    for (const m of models) {
+    for (const m of shown) {
       const p = m.panels[s.section];
       if (!p) continue;
       const trained = m.training.unique_tubules ? `${m.training.unique_tubules} tubules, ${m.training.n} labels` : `${m.training.n} tubules`;
@@ -990,7 +1000,9 @@ async function renderEyeSpy() {
         `This section: exact ${pct(p.exact)}, within one ${pct(p.within1)} (n=${p.n})`, s.section, async () => eyespyCtx(s, models, m)));
     }
     const stages = s.stages.map((x) => x.replace("II-III", "II–III")).join(", ");
-    grid.append(el("section", { class: "ov-row" }, el("h2", { class: "ov-row-title", text: `${s.section}  ·  stages ${stages}` }), cards));
+    const title = el("h2", { class: "ov-row-title", text: `${s.section}  ·  stages ${stages}` });
+    if (!all && hidden) title.append(el("span", { class: "ov-row-more", text: `v${newest} main models · ${hidden} more (older versions, experiments) under See all models` }));
+    grid.append(el("section", { class: "ov-row" }, title, cards));
   }
   // history table
   const sgn = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(100 * x).toFixed(1)}`;
@@ -1757,6 +1769,7 @@ async function boot() {
   $("es-show").addEventListener("change", () => renderEyeSpy());
   $("es-comparison").addEventListener("change", () => renderEyeSpy());
   $("es-experiments").addEventListener("change", () => renderEyeSpy());
+  $("es-all").addEventListener("click", () => { store.set("es-all", !store.get("es-all")); renderEyeSpy(); });
   bindSegGrid();
   bindSectionMap();
   bindTubuleViews();

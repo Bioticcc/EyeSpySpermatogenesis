@@ -198,6 +198,11 @@ Experiments box hides them): `--experiment SLUG` with source options
 `:weight=W` (its tubules count W times in training), e.g.
 `--source $E/data:$E/embeddings:shift=-1:weight=3 --experiment web-shift-1-weight-3`.
 
+The tab's sample panels show the ground truth and the newest version's main
+models (plain, Smoothed, Class weighted), so a row fits a laptop screen.
+"See all models" adds every older version and experiment; a row wider than
+the screen then scrolls sideways. The tables below always list every model.
+
 The newest snapshot of on-screen labels replaces older ones (pass only one
 `web-*` source); a tubule labelled in two sources stops the run. Reload the
 page afterwards; no server restart is needed.

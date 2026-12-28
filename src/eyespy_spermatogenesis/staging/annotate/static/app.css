@@ -280,3 +280,9 @@ a.nav-item { text-decoration: none; }
 .mine-card canvas { width: 100%; height: auto; aspect-ratio: 3 / 4; border-radius: 6px; background: #eef1ef; }
 .mine-card .meta { margin: 0; }
 .mine-missing { padding: 2rem 0.5rem; text-align: center; }
+
+/* Phones (2026-12-28): their layout is mobile.css, loaded only on small screens. Its extra
+   controls stay hidden here. Touch on the viewers pans and pinch-zooms (app.js); mouse input
+   is unaffected. */
+.mobile-only { display: none; }
+.viewer { touch-action: none; }

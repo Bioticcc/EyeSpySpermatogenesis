@@ -120,6 +120,19 @@ the handwritten mark and the machine reading. If the reading is wrong press
 the transcription of the paper, which is separate from your own stage. The
 "Paper readings to check" list holds the doubtful readings.
 
+**On a phone (2026-12-28).** The same page works on a phone; no app needed.
+`static/mobile.css` applies only to screens up to 760 px wide (or a touch
+screen under 500 px tall, a phone held sideways); the desktop layout is
+unchanged. The sidebar becomes a top bar with a **Menu** button. Annotate
+fits the screen: the crop on top, the stage buttons under it (on the right
+when the phone is sideways). Tap a stage to label and move on; **Clear**
+removes your label. Pinch or double-tap to zoom, drag to pan; the − + ⟲ ◯
+buttons on the picture zoom, reset and switch the outline. Segmentation
+review: tap a crop, then a verdict at the bottom; **Clear** and **View full
+size** replace the keys. Section maps have − and + to zoom so tubules are big
+enough to tap. Phones skip the background download of every section map
+(about 30 MB); each map loads when opened.
+
 ## Model review
 
 **Model review shows the models only** (owner, 2026-12-14; decision 035): the

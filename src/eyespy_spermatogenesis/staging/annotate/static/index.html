@@ -7,6 +7,8 @@
 <link rel="icon" href="/static/logo.svg">
 <link rel="stylesheet" href="/static/house.css">
 <link rel="stylesheet" href="/static/app.css">
+<!-- Phones (2026-12-28): applies only on small screens; the desktop layout never loads these rules. -->
+<link rel="stylesheet" href="/static/mobile.css" media="(max-width: 760px), (pointer: coarse) and (max-height: 500px)">
 <script>window.TOKEN = "__TOKEN__"; window.BUILD = "__BUILD__";</script>
 </head>
 <body>
@@ -15,6 +17,7 @@
     <div class="brand-block">
       <div class="brand-mark"><img src="/static/logo.svg" alt="Logo"></div>
       <div><strong>EyeSpy Staging</strong><span>Tubule annotation</span></div>
+      <button class="menu-toggle mobile-only" id="menu-toggle" aria-expanded="false" aria-controls="nav" aria-label="Menu"><span aria-hidden="true">☰</span> Menu</button>
     </div>
     <nav aria-label="Primary navigation" id="nav" hidden>
       <button class="nav-item active" data-view="annotate"><span class="nav-glyph">◉</span>Annotate</button>
@@ -89,11 +92,14 @@
         <div class="seg-tools">
           <div class="seg-keys" id="seg-keys"></div>
           <span class="spacer"></span>
+          <button class="button secondary small mobile-only" id="seg-clear">Clear</button>
+          <button class="button secondary small mobile-only" id="seg-open">View full size</button>
           <label class="seg-ctl"><input type="checkbox" id="seg-outline" checked> Outlines (O)</label>
-          <label class="seg-ctl">Size <input type="range" id="seg-size" min="120" max="384" value="190"></label>
+          <label class="seg-ctl seg-size-ctl">Size <input type="range" id="seg-size" min="120" max="384" value="190"></label>
           <span class="meta" id="seg-count"></span>
         </div>
         <p class="meta seg-help">Judge the <b>yellow outline</b>. Click a crop or use <kbd>←</kbd> <kbd>→</kbd>, then press a number; the next crop is selected. <kbd>0</kbd> or <kbd>Delete</kbd> clears. Dashed borders are flagged crops. Double-click a crop to see it full size.</p>
+        <p class="meta seg-help-touch mobile-only">Judge the <b>yellow outline</b>. Tap a crop, then tap a verdict below; the next crop is selected. Dashed borders are flagged crops.</p>
         <div class="tg-grid seg-grid" id="seg-grid"></div>
       </div>
       <div class="work" id="work">
@@ -102,19 +108,26 @@
             <img id="img" alt="Tubule crop">
             <img id="outline" alt="">
           </div>
-          <div class="viewer-hint">Scroll to zoom · drag to pan · double-click to reset · O outline</div>
+          <div class="viewer-hint desktop-hint">Scroll to zoom · drag to pan · double-click to reset · O outline</div>
+          <div class="viewer-hint mobile-only">Pinch or double-tap to zoom</div>
+          <div class="zoom-ctl mobile-only" data-for="viewer">
+            <button class="zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>
+            <button class="zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
+            <button class="zoom-btn" data-zoom="reset" aria-label="Reset zoom">⟲</button>
+            <button class="zoom-btn" data-zoom="outline" aria-label="Outline on or off" aria-pressed="true">◯</button>
+          </div>
           <div class="empty-queue" id="empty" hidden></div>
         </div>
         <aside class="side">
-          <div class="panel tight">
+          <div class="panel tight info-panel">
             <p class="eyebrow" id="meta-title">Tubule</p>
             <div id="meta" class="meta"></div>
             <div class="mine"><span>Your label</span><strong id="mine">—</strong></div>
             <div id="others"></div>
           </div>
-          <div class="panel tight">
+          <div class="panel tight keys-panel">
             <div class="keys" id="keys"></div>
-            <button class="button secondary small" id="clear" title="Delete">Clear my label (Del)</button>
+            <button class="button secondary small" id="clear" title="Delete"><span class="desktop-text">Clear my label (Del)</span><span class="mobile-only">Clear</span></button>
           </div>
           <div class="panel tight review" id="review" hidden>
             <p class="eyebrow">Answers <span id="review-run"></span></p>
@@ -251,6 +264,10 @@
       <label title="Show the tubule outlines and how many people have staged each (key O)"><input type="checkbox" id="sm-overlay" checked> Overlay</label>
       <span class="spacer"></span>
       <span class="meta" id="sm-hover">Click a tubule to label it in Annotate.</span>
+      <span class="sm-zoom mobile-only">
+        <button class="button secondary small" id="sm-zoom-out" aria-label="Zoom out of the map">−</button>
+        <button class="button secondary small" id="sm-zoom-in" aria-label="Zoom in to the map">+</button>
+      </span>
     </div>
     <div id="sm-legend" class="ov-legend"></div>
     <div class="sm-canvas-wrap"><canvas id="sm-canvas"></canvas></div>
@@ -293,7 +310,14 @@
   <div class="modal-box tv-box">
     <div class="viewer" id="tv-viewer">
       <div class="stage-img" id="tv-stage"><img id="tv-img" alt="Tubule crop"><img id="tv-outline" class="tv-outline" alt=""></div>
-      <div class="viewer-hint">Scroll to zoom · drag to pan · double-click to reset · O outline · ← → previous / next · Esc back to the grid</div>
+      <div class="viewer-hint desktop-hint">Scroll to zoom · drag to pan · double-click to reset · O outline · ← → previous / next · Esc back to the grid</div>
+      <div class="viewer-hint mobile-only">Pinch or double-tap to zoom</div>
+      <div class="zoom-ctl mobile-only" data-for="tv-viewer">
+        <button class="zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>
+        <button class="zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
+        <button class="zoom-btn" data-zoom="reset" aria-label="Reset zoom">⟲</button>
+        <button class="zoom-btn" data-zoom="outline" aria-label="Outline on or off" aria-pressed="true">◯</button>
+      </div>
     </div>
     <aside class="side">
       <div class="panel tight">

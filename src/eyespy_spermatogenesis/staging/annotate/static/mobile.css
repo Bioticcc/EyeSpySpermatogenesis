@@ -1,0 +1,190 @@
+/* Phone layout (2026-12-28). index.html loads this file only when
+   (max-width: 760px), or on a touch screen under 500px tall (a phone held
+   sideways), so the desktop layout never sees these rules. Same house style:
+   the dark-green sidebar becomes a top bar with a menu, and Annotate fits the
+   screen with the crop on top and the stage buttons under it. */
+
+body { min-width: 0; }
+button, .button, select, a, label, input { touch-action: manipulation; } /* no double-tap page zoom */
+select, input, textarea { font-size: 16px; } /* under 16px, iOS zooms the page on focus */
+
+/* ---------- top bar (the sidebar) ---------- */
+.app-shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; }
+.sidebar { position: relative; z-index: 40; flex: none; flex-direction: row; flex-wrap: wrap; align-items: center;
+  height: auto; padding: 0.4rem 0.75rem; gap: 0 0.5rem; }
+.brand-block { flex: 1 1 100%; min-width: 0; padding: 0; gap: 0.6rem; }
+.brand-block > div:not(.brand-mark) { min-width: 0; }
+.brand-mark { width: 38px; height: 38px; flex: none; }
+.brand-mark img { width: 28px; height: 28px; }
+.brand-block strong { font-size: 1.08rem; white-space: nowrap; }
+.brand-block span { display: none; }
+.menu-toggle.mobile-only { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; flex: none;
+  min-height: 44px; padding: 0 0.85rem; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 9px;
+  color: #d9f0e8; background: rgba(255, 255, 255, 0.06); font-weight: 650; }
+.menu-toggle span { font-size: 1.15rem; line-height: 1; }
+.sidebar.menu-open .menu-toggle { background: rgba(118, 187, 171, 0.22); color: #fff; }
+.sidebar:has(> nav[hidden]) .menu-toggle { display: none; }
+
+/* closed: only the bar, plus a warning line when labels are not saved */
+.sidebar:not(.menu-open) > nav { display: none; }
+.sidebar:not(.menu-open) .sidebar-foot { flex: 1 1 100%; margin: 0; padding: 0; border: 0; }
+.sidebar:not(.menu-open) .sidebar-foot > * { display: none; }
+.sidebar:not(.menu-open) .sidebar-foot > .save-state.bad,
+.sidebar:not(.menu-open) .sidebar-foot > .update-note:not([hidden]) { display: block; margin: 0.3rem 0 0.1rem; min-height: 0; }
+
+/* open: the menu pushes the page down */
+.sidebar.menu-open > nav { flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem;
+  margin-top: 0.6rem; }
+.sidebar.menu-open .nav-item { min-height: 44px; padding: 0.55rem 0.7rem; gap: 0.55rem; }
+.sidebar.menu-open .sidebar-foot { flex: 1 1 100%; margin-top: 0.6rem; padding: 0.6rem 0.25rem 0.3rem; }
+
+/* ---------- page ---------- */
+.main-content { flex: 1 1 0; min-height: 0; height: auto; overflow-y: auto; padding: 0.6rem 0.65rem 0.75rem;
+  display: flex; flex-direction: column; }
+.main-content > section, .main-content > .guest-banner { flex-shrink: 0; }
+.page-stack { gap: 0.9rem; grid-template-columns: minmax(0, 1fr); } /* wide tables scroll inside their panel */
+.page-header { flex-direction: column; align-items: flex-start; gap: 0.6rem; padding-bottom: 0; }
+.page-header-actions { justify-content: flex-start; }
+.page-header-actions small { text-align: left; }
+h1 { font-size: 1.85rem; }
+.lede { font-size: 0.95rem; line-height: 1.5; }
+.panel { padding: 0.9rem; }
+.guest-banner { font-size: 0.8rem; padding: 0.45rem 0.65rem; margin-bottom: 0.5rem; }
+
+/* login */
+.login-panel .button.large { width: 100%; }
+.guest-login .button { width: 100%; }
+
+/* toast under the top bar, so it covers neither the stage buttons nor the menu; tap to dismiss */
+.toast { top: 3.8rem; bottom: auto; left: 0.6rem; right: 0.6rem; max-width: none; z-index: 80; }
+
+/* ---------- Annotate: crop on top, buttons underneath, no page scroll ---------- */
+.main-content > .annotate { flex: 1 1 0; height: auto; min-height: 0; gap: 0.45rem; }
+#view-annotate > .toolbar { gap: 0.4rem 0.5rem; }
+#view-annotate > .toolbar > label { order: 1; flex: 1 1 calc(50% - 0.25rem); min-width: 0; font-size: 0.78rem; gap: 0.3rem; }
+#view-annotate > .toolbar select { flex: 1 1 auto; min-width: 0; max-width: none; padding: 0.45rem 0.4rem; }
+#view-annotate > .toolbar > #seg-back, #view-annotate > .toolbar > #map-back { order: 2; flex: 1 1 100%; }
+#view-annotate > .toolbar > #prev { order: 3; }
+#view-annotate > .toolbar > .position { order: 4; flex: 1 1 0; min-width: 0; text-align: center; font-size: 0.78rem; line-height: 1.3; }
+#view-annotate > .toolbar > #next { order: 5; }
+#view-annotate > .toolbar > .spacer { display: none; }
+#prev, #next { min-height: 44px; padding-inline: 0.8rem; }
+
+.work { display: flex; flex-direction: column; gap: 0.45rem; }
+.work > .viewer { flex: 1 1 0; min-height: max(190px, 30dvh); }
+.work > .side { flex: 0 1 auto; min-height: 0; gap: 0.45rem; }
+.side .panel.tight { padding: 0.5rem 0.6rem; box-shadow: none; }
+.side > .info-panel { order: 1; }
+.side > .paper { order: 2; }
+.side > .keys-panel { order: 3; }
+.side > .review { order: 4; }
+
+/* tubule info: one line, your label on the right */
+.info-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; align-items: center; }
+.info-panel > .eyebrow { grid-column: 1; grid-row: 1; margin: 0; }
+.info-panel > #meta { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 0.4rem; margin: 0;
+  font-size: 0.76rem; line-height: 1.35; }
+.info-panel > #meta > div + div::before { content: "· "; }
+.info-panel > .mine { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; align-items: center;
+  gap: 0; padding: 0.25rem 0.7rem; min-width: 4.5rem; }
+.info-panel > .mine span { font-size: 0.68rem; }
+.info-panel > .mine strong { font-size: 1.2rem; line-height: 1.2; }
+.info-panel > #others { grid-column: 1 / -1; margin-top: 0.3rem; font-size: 0.82rem; }
+.info-panel > #others:empty { display: none; }
+
+/* stage buttons: 6 across; Clear sits beside the last stage, Can't stage takes the last row */
+.keys-panel { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.35rem; }
+.keys-panel > .keys { display: contents; }
+.keys-panel .keybtn { order: 1; min-height: 46px; justify-content: center; padding: 0.2rem; }
+.keys-panel .keybtn strong { font-size: 1.12rem; }
+.keybtn kbd, .seg-keys .keybtn kbd { display: none; }
+.keys-panel .keybtn.wide { order: 3; min-height: 44px; }
+.keys-panel > #clear { order: 2; min-height: 46px; padding: 0.2rem; font-size: 0.8rem; }
+#clear .desktop-text { display: none; }
+#clear .mobile-only { display: inline; }
+/* verdicts (segmentation, one crop): 4 across as in the grid, Clear in the eighth place */
+.keys-panel:has(> .keys.verdicts) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.keys.verdicts .keybtn { justify-content: center; padding: 0.25rem; }
+.keys.verdicts .keybtn strong { font-size: 0.8rem; line-height: 1.2; text-align: center; }
+
+/* paper reading */
+.paper-snips img { width: 84px; }
+.paper-actions .button { flex: 1 1 auto; min-height: 44px; }
+
+/* viewer zoom buttons and hint */
+.viewer-hint.desktop-hint { display: none; }
+.viewer-hint.mobile-only { display: block; right: 3.2rem; font-size: 0.7rem; }
+.zoom-ctl.mobile-only { position: absolute; right: 0.45rem; bottom: 0.45rem; z-index: 2; display: flex;
+  flex-direction: column; gap: 0.35rem; }
+.zoom-btn { width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px;
+  color: #f4fbf8; background: rgba(16, 43, 43, 0.72); font-size: 1.3rem; line-height: 1; }
+.zoom-btn[aria-pressed="false"] { color: #94b8b0; text-decoration: line-through; }
+.empty-queue { font-size: 1.1rem; z-index: 3; }
+
+/* ---------- segmentation grid: verdict buttons at the bottom ---------- */
+.seg-wrap { gap: 0.45rem; }
+.seg-help { display: none; }
+.seg-help-touch.mobile-only { display: block; order: 1; margin: 0; font-size: 0.78rem; }
+.seg-grid { order: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.seg-tools { order: 3; gap: 0.4rem; }
+.seg-tools .spacer, .seg-size-ctl { display: none; }
+.seg-keys { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+.seg-keys .keybtn { min-height: 46px; justify-content: center; padding: 0.25rem; }
+.seg-keys .keybtn strong { font-family: inherit; font-size: 0.8rem; font-weight: 650; line-height: 1.2; text-align: center; }
+#seg-clear.mobile-only, #seg-open.mobile-only { display: inline-flex; min-height: 44px; }
+.seg-tools #seg-count { flex: 1 1 100%; margin: 0; font-size: 0.75rem; }
+.seg-ctl { font-size: 0.85rem; min-height: 44px; }
+
+/* ---------- other pages ---------- */
+.toolbar select { max-width: 100%; }
+.mine-grid { grid-template-columns: minmax(0, 1fr); }
+.ov-tabs { overflow-x: auto; }
+.ov-tab { white-space: nowrap; min-height: 44px; }
+.ov-cards { grid-template-columns: repeat(var(--cols), minmax(150px, 1fr)); }
+.bar-row { grid-template-columns: 62px 1fr 44px; }
+th, td { padding: 0.45rem 0.5rem; }
+#by-source tr.priority td:first-child { padding-left: 0.8rem; }
+#by-source tr.priority td:last-child { padding-right: 0.8rem; }
+
+/* ---------- full-screen dialogs ---------- */
+.modal { padding: 0; }
+.modal-box { border-radius: 0; padding: 0.7rem 0.7rem 0.8rem; gap: 0.5rem; width: 100%; }
+.tg-head { gap: 0.6rem; }
+.tg-head h2 { font-size: 1.1rem; }
+.tg-head .button { flex: none; min-height: 44px; }
+.tg-toolbar { gap: 0.4rem 0.7rem; }
+.tg-toolbar .spacer { display: none; }
+.tg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+/* single tubule: viewer on top, details scroll below */
+.tv-box { flex-direction: column; overflow-y: auto; }
+.tv-box .viewer { flex: none; height: min(calc(100vw - 1.4rem), 58dvh); min-height: 0; }
+.tv-box .side { width: auto; overflow: visible; }
+.tv-nav .button, #tv-close { min-height: 44px; }
+
+/* section map: + / − zoom, then pan by scrolling */
+.sm-zoom.mobile-only { display: inline-flex; gap: 0.35rem; }
+.sm-zoom .button { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
+.sm-canvas-wrap { justify-content: flex-start; align-items: flex-start; touch-action: pan-x pan-y; }
+#sm-canvas { max-width: none; max-height: none; margin: 0 auto; }
+
+/* guest save dialog stays a card */
+.guest-save-box { align-self: center; margin: 0.75rem; border-radius: var(--radius-panel); padding: 1.1rem; }
+.guest-save-actions .button { flex: 1 1 100%; }
+
+/* update notices */
+.update-bar { top: 0.5rem; width: calc(100vw - 1.2rem); font-size: 0.85rem; }
+
+/* ---------- phone held sideways: crop left, buttons right ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sidebar { padding-block: 0.25rem; }
+  .brand-mark { width: 32px; height: 32px; }
+  .menu-toggle.mobile-only { min-height: 38px; }
+  .work { flex-direction: row; }
+  .work > .viewer { min-height: 0; }
+  .work > .side { flex: 0 0 min(48vw, 380px); overflow-y: auto; }
+  .modal .tg-head .eyebrow { display: none; } /* more room for the map and grids */
+  .tv-box { flex-direction: row; overflow: hidden; }
+  .tv-box .viewer { flex: 1 1 0; height: auto; }
+  .tv-box .side { width: min(42vw, 340px); overflow-y: auto; }
+}

@@ -29,6 +29,8 @@ const S = {
   draft: new Map(), // guest mode: tubule -> { value, run }, kept only in this tab
 };
 const guest = () => !!(S.session && S.session.guest);
+// Phone layout (mobile.css): the same media query as its <link> in index.html.
+const PHONE = matchMedia((document.querySelector('link[href="/static/mobile.css"]') || {}).media || "(max-width: 760px)");
 
 // ---------- API ----------
 async function api(path, body) {
@@ -539,12 +541,96 @@ function resetView() { S.view = { s: 1, x: 0, y: 0 }; applyView(); }
   vw.addEventListener("mousedown", (e) => { drag = { x: e.clientX - S.view.x, y: e.clientY - S.view.y }; vw.classList.add("dragging"); });
   window.addEventListener("mousemove", (e) => { if (drag) { S.view.x = e.clientX - drag.x; S.view.y = e.clientY - drag.y; applyView(); } });
   window.addEventListener("mouseup", () => { drag = null; vw.classList.remove("dragging"); });
-  vw.addEventListener("dblclick", resetView);
+  vw.addEventListener("dblclick", () => { if (!fromTouch(vw)) resetView(); });
+  touchViewer(vw, () => S.view, applyView, resetView, () => setOutline(!S.outline));
 })();
 
 function setOutline(on) {
   S.outline = on;
   $("viewer").classList.toggle("no-outline", !on);
+  syncOutlineButton($("viewer"));
+}
+
+// ---------- touch: phones and tablets (2026-12-28) ----------
+// One finger pans, two fingers pinch-zoom, a double tap zooms in (or back out).
+// The + − ⟲ buttons (phones only) do the same with single taps. Mouse input
+// keeps the wheel and drag above: these handlers react to touch only.
+const fromTouch = (vw) => Date.now() - (vw.touchAt || 0) < 1000;
+function zoomAt(vw, v, s, px, py) {
+  s = Math.min(8, Math.max(1, s));
+  v.x = px - ((px - v.x) * s) / v.s; v.y = py - ((py - v.y) * s) / v.s; v.s = s;
+  if (s === 1) { v.x = 0; v.y = 0; }
+}
+function syncOutlineButton(vw) {
+  const b = vw.querySelector('.zoom-btn[data-zoom="outline"]');
+  if (b) b.setAttribute("aria-pressed", String(!vw.classList.contains("no-outline")));
+}
+function touchViewer(vw, get, apply, reset, toggleOutline) {
+  const pts = new Map();
+  let g = null, moved = false, lastTap = null;
+  const local = (x, y) => { const r = vw.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+  const begin = () => {
+    const v = get(), ps = [...pts.values()];
+    if (ps.length === 1) g = { n: 1, p0: ps[0], x0: v.x, y0: v.y };
+    else if (ps.length >= 2) {
+      const [a, b] = ps;
+      g = { n: 2, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: local((a.x + b.x) / 2, (a.y + b.y) / 2), s0: v.s, x0: v.x, y0: v.y };
+    } else g = null;
+  };
+  vw.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    vw.touchAt = Date.now();
+    if (e.target.closest("button")) return;
+    e.preventDefault(); // no emulated mouse drag
+    vw.setPointerCapture(e.pointerId);
+    if (!pts.size) moved = false;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    begin();
+  });
+  vw.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId) || !g) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const v = get(), ps = [...pts.values()];
+    if (g.n === 1) {
+      const dx = ps[0].x - g.p0.x, dy = ps[0].y - g.p0.y;
+      if (Math.hypot(dx, dy) > 8) moved = true;
+      if (moved) { v.x = g.x0 + dx; v.y = g.y0 + dy; }
+    } else {
+      moved = true;
+      const [a, b] = ps, m = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+      const s = Math.min(8, Math.max(1, (g.s0 * Math.hypot(a.x - b.x, a.y - b.y)) / g.d0));
+      v.x = m.x - ((g.m0.x - g.x0) * s) / g.s0; v.y = m.y - ((g.m0.y - g.y0) * s) / g.s0; v.s = s;
+    }
+    apply();
+  });
+  const end = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    vw.touchAt = Date.now();
+    if (pts.size) { begin(); return; } // a finger is still down: carry on panning with it
+    let v = get();
+    if (v.s <= 1) { reset(); v = get(); } // at full view the crop goes back into place
+    if (e.type === "pointerup" && !moved && g && g.n === 1) {
+      const p = local(e.clientX, e.clientY), now = Date.now();
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
+        if (v.s > 1) reset(); else { zoomAt(vw, v, 2.5, p.x, p.y); apply(); }
+        lastTap = null;
+      } else lastTap = { t: now, ...p };
+    }
+    g = null;
+  };
+  vw.addEventListener("pointerup", end);
+  vw.addEventListener("pointercancel", end);
+  const ctl = vw.querySelector(".zoom-ctl");
+  if (!ctl) return;
+  for (const ev of ["mousedown", "dblclick", "wheel"]) ctl.addEventListener(ev, (e) => e.stopPropagation());
+  ctl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-zoom]");
+    if (!b) return;
+    const v = get(), r = vw.getBoundingClientRect();
+    if (b.dataset.zoom === "reset") reset();
+    else if (b.dataset.zoom === "outline") { toggleOutline(); syncOutlineButton(vw); }
+    else { zoomAt(vw, v, v.s * (b.dataset.zoom === "in" ? 1.6 : 1 / 1.6), r.width / 2, r.height / 2); apply(); }
+  });
 }
 
 // ---------- keyboard ----------
@@ -571,14 +657,22 @@ document.addEventListener("keydown", (e) => {
 // Model review shows the models only (owner, 2026-12-14): no Annotate, Progress or Keys & help.
 const REVIEW_HIDDEN = ["annotate", "progress", "help"];
 function setView(name) {
+  setMenu(false);
   if (review() && REVIEW_HIDDEN.includes(name)) name = "overview";
   for (const v of ["login", "annotate", "mine", "overview", "progress", "help"]) $("view-" + v).hidden = v !== name;
   for (const b of document.querySelectorAll(".nav-item[data-view]")) b.classList.toggle("active", b.dataset.view === name);
+  if (PHONE.matches) document.querySelector(".main-content").scrollTop = 0; // each page opens at its top
   $("map-back").hidden = !(name === "annotate" && SM.back);
   if (name === "mine") renderMine();
   if (name === "progress") renderProgress();
   if (name === "overview") renderOverviewTab();
   if (name === "help") renderHelp();
+}
+
+// Phones: the sidebar is a top bar and its menu opens below it (mobile.css).
+function setMenu(open) {
+  document.querySelector(".sidebar").classList.toggle("menu-open", open);
+  $("menu-toggle").setAttribute("aria-expanded", String(open));
 }
 
 function showLogin() {
@@ -815,7 +909,8 @@ function renderProgress() {
     [...wt, ...training.filter(([, r]) => !isWildType(r.name))].forEach(addRow);
   } else rows.forEach(addRow);
 
-  if (st) setTimeout(prefetchSections, 1500); // after the page itself has loaded
+  // after the page itself has loaded; not on phones (about 30 MB): maps load when opened
+  if (st && !PHONE.matches) setTimeout(prefetchSections, 1500);
   $("stage-panel").querySelector("h2").textContent = st ? "Labels per stage" : "Labels per verdict";
   $("export-note").textContent = S.cfg.last_backup ? `Last automatic backup: ${S.cfg.last_backup.replace("T", " ").slice(0, 16)}` : "";
 }
@@ -1145,6 +1240,8 @@ function bindSegGrid() {
   const sz = store.get("seg-size");
   if (sz) { $("seg-size").value = sz; $("seg-grid").style.setProperty("--thumb", sz + "px"); }
   $("seg-back").addEventListener("click", backToGrid);
+  $("seg-clear").addEventListener("click", () => segSet(null)); // phones: no 0 / Delete key
+  $("seg-open").addEventListener("click", () => openSingle(S.qi)); // phones: no double-click
   const keys = $("seg-keys");
   for (const [value, label, key] of S.cfg.verdicts) {
     keys.append(el("button", { class: "keybtn", title: `Key ${key}`, onclick: () => segSet(value) }, el("strong", { text: label }), el("kbd", { text: key })));
@@ -1164,7 +1261,7 @@ function stageRGB(k) {
 }
 const CANT_RGB = [150, 150, 150], FLAG_RGB = [70, 70, 70], NONE_RGB = [216, 216, 216];
 const COUNT_RGB = [[214, 48, 49], [242, 201, 30], [30, 150, 85]]; // staged by 1, 2, 3 or more (complete)
-const SM = { section: null, sourceName: null, map: null, ov: null, overlay: true, kind: "coverage", back: false };
+const SM = { section: null, sourceName: null, map: null, ov: null, overlay: true, kind: "coverage", back: false, zoom: 1 };
 const OVS = new Map();
 const sectionOf = (sourceName) => sourceName.replace(/\.tiff?$/i, "");
 const sectionFile = (section, kind) => kind === "map"
@@ -1311,10 +1408,16 @@ async function openSectionMap(sourceName, folder, kind = "coverage") {
 }
 function fitCanvas(cv, w, h) {
   const wrap = cv.parentElement;
-  cv.style.height = Math.min(wrap.clientHeight, (wrap.clientWidth * h) / w) + "px";
+  cv.style.height = Math.min(wrap.clientHeight, (wrap.clientWidth * h) / w) * SM.zoom + "px"; // zoom: phones only
   cv.style.width = "auto";
 }
+// Fit again once the summary and legend are in: they change the room left for the
+// map (desktop caps it with max-height anyway; phones zoom it, so need the true fit).
 function drawSectionMap() {
+  paintSectionMap();
+  fitCanvas($("sm-canvas"), SM.map.w, SM.map.h);
+}
+function paintSectionMap() {
   const { w, h } = SM.map;
   const cv = $("sm-canvas");
   $("sm-legend").style.visibility = SM.overlay ? "" : "hidden"; // keeps its space: same picture size
@@ -1360,7 +1463,8 @@ function goAnnotate(t) {
   if (!matches(t)) { $("f-queue").value = "all"; note = " The list is now “All accepted tubules” because this one was not in your list."; }
   S.current = t.tubule_id;
   buildQueue(true);
-  toast(`Tubule #${t.label} of ${SM.section}.${note} Press M to go back to the map.`, false, 4500);
+  const back = PHONE.matches ? "Tap “Back to the map” to return." : "Press M to go back to the map.";
+  toast(`Tubule #${t.label} of ${SM.section}.${note} ${back}`, false, 4500);
 }
 function reopenMap() {
   if (!SM.sourceName) return;
@@ -1374,6 +1478,24 @@ function bindSectionMap() {
   const setOverlay = (on) => { SM.overlay = on; $("sm-overlay").checked = on; if (SM.map) drawSectionMap(); };
   $("sm-overlay").addEventListener("change", () => setOverlay($("sm-overlay").checked));
   const cv = $("sm-canvas");
+  // Phones: + / − zoom the map (tubules are too small to tap at full view); the
+  // point in the middle of the view stays there. Pan by scrolling.
+  const zoomMap = (f) => {
+    const wrap = cv.parentElement, wr = wrap.getBoundingClientRect(), b = cv.getBoundingClientRect();
+    const cx = wr.left + wrap.clientWidth / 2, cy = wr.top + wrap.clientHeight / 2;
+    const fx = b.width ? (cx - b.left) / b.width : 0.5, fy = b.height ? (cy - b.top) / b.height : 0.5;
+    SM.zoom = Math.min(6, Math.max(1, SM.zoom * f));
+    $("sm-zoom-out").disabled = SM.zoom <= 1;
+    $("sm-zoom-in").disabled = SM.zoom >= 6;
+    if (!SM.map) return;
+    fitCanvas(cv, SM.map.w, SM.map.h);
+    const a = cv.getBoundingClientRect();
+    wrap.scrollLeft += a.left + fx * a.width - cx;
+    wrap.scrollTop += a.top + fy * a.height - cy;
+  };
+  $("sm-zoom-in").addEventListener("click", () => zoomMap(1.6));
+  $("sm-zoom-out").addEventListener("click", () => zoomMap(1 / 1.6));
+  $("sm-zoom-out").disabled = true;
   cv.addEventListener("click", async (e) => {
     const t = await smTubuleAt(e);
     if (!t) { toast("Click inside a tubule."); return; }
@@ -1701,7 +1823,8 @@ function bindTubuleViews() {
   vw.addEventListener("mousedown", (e) => { drag = { x: e.clientX - TV.view.x, y: e.clientY - TV.view.y }; vw.classList.add("dragging"); });
   window.addEventListener("mousemove", (e) => { if (drag) { TV.view.x = e.clientX - drag.x; TV.view.y = e.clientY - drag.y; tvApply(); } });
   window.addEventListener("mouseup", () => { drag = null; vw.classList.remove("dragging"); });
-  vw.addEventListener("dblclick", tvReset);
+  vw.addEventListener("dblclick", () => { if (!fromTouch(vw)) tvReset(); });
+  touchViewer(vw, () => TV.view, tvApply, tvReset, () => vw.classList.toggle("no-outline"));
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") { if (e.key === "Escape") e.target.blur(); else return; }
     if (!$("tv").hidden) {
@@ -1709,7 +1832,7 @@ function bindTubuleViews() {
       if (k === "escape") closeTubule();
       else if (k === "arrowleft") stepTubule(-1);
       else if (k === "arrowright") stepTubule(1);
-      else if (k === "o") vw.classList.toggle("no-outline");
+      else if (k === "o") { vw.classList.toggle("no-outline"); syncOutlineButton(vw); }
       else return;
       e.preventDefault();
     } else if (!$("tg").hidden && e.key === "Escape") { e.preventDefault(); closeGrid(); }
@@ -1727,6 +1850,9 @@ function renderHelp() {
     : S.cfg.verdicts.map((v) => [v[2], v[1]]);
   rows.push(["→ or Space", "Skip to the next tubule"], ["←", "Go back one"], ["Delete", "Clear your label"], ["O", "Outline on/off"],
     ["Mouse wheel / drag", "Zoom / pan; double-click resets"]);
+  if (PHONE.matches || matchMedia("(pointer: coarse)").matches) {
+    rows.push(["Touch", "Tap a button to label. Pinch or double-tap to zoom, drag to pan; + − ⟲ ◯ on the picture zoom, reset and switch the outline"]);
+  }
   const t = el("table");
   for (const [k, d] of rows) t.append(el("tr", {}, el("td", {}, el("kbd", { text: k })), el("td", { text: d })));
   $("help-keys").innerHTML = "";
@@ -1755,6 +1881,11 @@ async function boot() {
   });
   $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   $("logout").addEventListener("click", logout);
+  $("menu-toggle").addEventListener("click", () => setMenu(!document.querySelector(".sidebar").classList.contains("menu-open")));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.querySelector(".sidebar.menu-open")) { setMenu(false); $("menu-toggle").focus(); }
+  });
+  $("toast").addEventListener("click", () => { $("toast").hidden = true; });
   $("prev").addEventListener("click", () => advance(-1));
   $("next").addEventListener("click", () => advance(1));
   $("clear").addEventListener("click", clearMine);

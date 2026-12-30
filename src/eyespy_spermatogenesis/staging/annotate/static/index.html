@@ -240,15 +240,13 @@
 
       <div id="ov-pane-eyespy" class="page-stack" hidden>
       <p class="lede" id="es-strategy"></p>
-      <div class="es-title"><button class="button secondary small" id="es-back" hidden>← All versions</button>
-        <h2 id="es-title"></h2><p class="meta" id="es-about"></p></div>
+      <p class="meta">Versions in order of development. Each row shows the ground truth, then that version's three main models on the same section. Best = highest exact accuracy over all tubules scored for that version.</p>
       <div class="toolbar ov-toolbar">
+        <label>Section <select id="es-section"></select></label>
         <label>Show <select id="es-show">
           <option value="stage">Model stages</option>
           <option value="agree">Agreement with ground truth</option>
         </select></label>
-        <label id="es-comparison-box" hidden><input type="checkbox" id="es-comparison" checked> Comparison models (class weighting)</label>
-        <label id="es-experiments-box" hidden><input type="checkbox" id="es-experiments" checked> Experiments</label>
         <span class="spacer"></span>
         <span class="meta">Click a tubule to list every tubule of its stage · ⤢ opens a panel full size.</span>
       </div>
@@ -295,6 +293,22 @@
     <div id="sm-legend" class="ov-legend"></div>
     <div class="sm-canvas-wrap"><canvas id="sm-canvas"></canvas></div>
     <div id="sm-people" class="sm-people" hidden></div>
+  </div>
+</div>
+
+<!-- All models of one EyeSpy version (owner, 2026-12-30). Before the tubule grid, which opens on top of it. -->
+<div id="ev" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="ev-title">
+  <div class="modal-box">
+    <header class="tg-head">
+      <div>
+        <p class="eyebrow">Models, settings and experiments</p>
+        <h2 id="ev-title"></h2>
+        <p class="meta">Paper tubules: the same tubules for every version. ⤢ opens a map full size.</p>
+      </div>
+      <button class="button secondary small" id="ev-close">Close (Esc)</button>
+    </header>
+    <div class="toolbar tg-toolbar"><label>Section <select id="ev-section"></select></label></div>
+    <div id="ev-grid" class="ev-grid"></div>
   </div>
 </div>
 

@@ -188,3 +188,6 @@ th, td { padding: 0.45rem 0.5rem; }
   .tv-box .viewer { flex: 1 1 0; height: auto; }
   .tv-box .side { width: min(42vw, 340px); overflow-y: auto; }
 }
+
+.ev-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ev-grid .ov-card img { max-height: 150px; }

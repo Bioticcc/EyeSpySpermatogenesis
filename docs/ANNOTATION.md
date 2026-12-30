@@ -160,18 +160,18 @@ it and their stage, priority scoring samples included. Nobody else is sent any n
   every model of every tested method side by side, stage colours or agreement
   with the paper, plus per-section and overall statistics.
 - **EyeSpy (selected strategy)** (decision 027) shows the primary strategy
-  only: the ground truth, then one block per version (V1, V2, V3, in order of
-  development) with that version's best model on the three sample sections
-  (#112 early, #92 middle, #91 late stages). Best = highest exact accuracy over
-  all tubules scored for that version. "View all V3 models" opens that
-  version's own page: every model, setting and experiment, in the order they
-  were saved, with what changed. Below, for the models shown: history (scores,
-  training labels, smoothing, class weighting, intervals against the parent
-  model and the previous version), per-stage recall and settings. On a version
-  page, untick "Comparison models" to hide the class-weighted ones. The page reads
+  only: one row per version (V1, V2, V3, in order of development) with the
+  ground truth on the left, then that version's plain, Smoothed and Class
+  weighted models on the same section. Pick the section (#112 early, #92
+  middle, #91 late stages) above. Best = highest exact accuracy over all
+  tubules scored for that version. "View all V3 models" opens a popup with a
+  small map and the statistics of every model of that version, experiments
+  included. The tables below list every model: history (scores, training
+  labels, smoothing, class weighting, intervals against the parent model and
+  the previous version), per-stage recall and settings. The page reads
   `review/eyespy/index.json`, written from `Model_Checkpoints/registry.json`.
   Open it directly with `/app#view=overview&tab=eyespy` after logging in
-  (add `&version=3` for a version page).
+  (add `&version=3` for a version's popup).
 
 **Clicking a tubule** on any panel of either tab (owner, 2026-11-13) opens a
 grid of every tubule of that section with the same stage according to that
@@ -217,13 +217,13 @@ experiments) gets its sample panels from its saved predictions:
 `eyespy panels --workspace WORKSPACE --model NAME` (repeatable; then
 `scripts/sync.sh push-files`).
 
-Label experiments save one plain model tagged "experiment" (the version
-page's Experiments box hides them): `--experiment SLUG` with source options
+Label experiments save one plain model tagged "experiment" (shown in
+the version's popup): `--experiment SLUG` with source options
 `:shift=N` (move every label of that source N stages; −1 = one earlier) and
 `:weight=W` (its tubules count W times in training), e.g.
 `--source $E/data:$E/embeddings:shift=-1:weight=3 --experiment web-shift-1-weight-3`.
 
-A new version gets its own block and page by itself. The "model in use" badge
+A new version gets its own row and popup by itself. The "model in use" badge
 and the newer-sections line come from `index.json`; rebuild it with
 `eyespy index` if they are missing.
 

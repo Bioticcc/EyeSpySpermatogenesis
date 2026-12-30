@@ -60,6 +60,8 @@
   the page at all (no start-page list, no
   per-person table on Progress): with no password, a name is what guards a
   person's labels. **My Tubules** shows a person only their own stages.
+  The one exception is the password-protected **Admin** page (decision 037).
+  Never commit its password or `admin.json`.
 - Labels live on the annotation page (`staging/annotate/`, guide
   `docs/ANNOTATION.md`, decisions 020-024, 028). Workspace
   `outputs/staging-annotation-2026-11-06-01/`; never delete its

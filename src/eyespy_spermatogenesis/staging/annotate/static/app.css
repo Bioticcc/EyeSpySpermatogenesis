@@ -124,6 +124,17 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 .review-blind { display: flex; gap: 6px; align-items: center; font-size: .9rem; }
 .review-note { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
 
+/* admin (decision 037) */
+#password-row { display: grid; gap: 0.5rem; }
+#view-admin.page-stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#view-admin .panel, #view-admin .table-wrap { min-width: 0; max-width: 100%; }
+#view-admin .table-wrap { overflow-x: auto; }
+#admin-people td, #admin-people th { white-space: nowrap; }
+#admin-people td:nth-child(2), #admin-people th:nth-child(2), #admin-sections td:first-child { text-align: left; }
+#admin-people tr.on td { background: var(--green-100); }
+#admin-person h3 { font-family: Georgia, serif; font-size: 1rem; color: var(--green-950); margin: 14px 0 6px; }
+.online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green-500); margin-right: 6px; }
+
 /* model review overview */
 .ov-toolbar { margin-bottom: 10px; }
 .ov-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; font-size: .9rem; }

@@ -10,6 +10,11 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+from eyespy_spermatogenesis.staging.annotate.admin import (
+    ADMIN_FILE,
+    MAX_WRONG,
+    admin_record,
+)
 from eyespy_spermatogenesis.staging.annotate.server import App, make_handler
 from eyespy_spermatogenesis.staging.annotate.store import (
     GRADING_SECTIONS,
@@ -418,3 +423,59 @@ def test_config_lists_overview_runs(server, ws):
     (ws / "review" / "no-overview").mkdir()
     cfg = json.loads(call(base, "/api/config")[1])
     assert cfg["overview_runs"] == ["staging-round1-x", "staging-round2-x"]
+
+
+def test_admin_needs_the_password_and_alone_sees_people(server, ws):
+    """Decision 037."""
+    app, base = server
+    tid = "src/series-0/candidate-1"
+
+    def post(path, **body):
+        code, raw = call(base, path, body, app.token)
+        return code, json.loads(raw)
+
+    def login(name, **kw):
+        return post("/api/login", name=name, mode="staging", **kw)
+
+    assert "admin_key" not in login("Boss")[1]  # no admin.json: no admin
+    old = login("Boss")[1]["session_id"]
+    (ws / ADMIN_FILE).write_text(json.dumps(admin_record("Boss", "pw-1")))
+    assert "pw-1" not in (ws / ADMIN_FILE).read_text()
+    ann = login("Ann")[1]
+    post("/api/label", session_id=ann["session_id"], tubule_id=tid, value="IV")
+    app.store.set_label(tid, "staging", "Soo", "V", origin=PAPER)
+
+    # every spelling of the name is refused without the right password
+    for name in ("Boss", "boss", " BOSS "):
+        for kw in ({}, {"password": ""}, {"password": "no"}):
+            code, body = login(name, **kw)
+            assert code == 401 and body["password_required"] is True
+    code, boss = login("boss", password="pw-1")
+    assert code == 200 and boss["name"] == "Boss"
+    sid, key = boss["session_id"], boss["admin_key"]
+
+    # only that session, with its key; a guessed session number is not enough
+    assert post("/api/admin", session_id=sid)[0] == 401
+    assert post("/api/admin", session_id=sid, admin_key="x")[0] == 401
+    assert post("/api/admin", session_id=ann["session_id"], admin_key=key)[0] == 401
+    assert post("/api/admin", session_id=old)[0] == 401
+    assert post("/api/admin")[0] == 401
+    assert call(base, f"/api/session?id={sid}")[0] == 401
+    assert post("/api/session", session_id=sid, admin_key=key)[1]["name"] == "Boss"
+    code, people = post("/api/admin", session_id=sid, admin_key=key)
+    got = {p["name"]: p for p in people}
+    assert code == 200 and set(got) == {"Ann", "Soo", "Boss"}
+    assert got["Ann"]["staging"] == 1 and got["Ann"]["paper"] == 0
+    assert got["Ann"]["values"] == {"IV": {"web": 1, "paper": 0}}
+    assert got["Ann"]["sections"] == {"a.tif": {"web": 1, "paper": 0}}
+    assert got["Ann"]["last_label"] and got["Soo"]["last_label"] is None
+    assert got["Soo"]["paper"] == 1
+    # the file is not served, and logging out closes the admin page
+    assert call(base, "/ws/" + ADMIN_FILE)[0] == 404
+    post("/api/logout", session_id=sid)
+    assert post("/api/admin", session_id=sid, admin_key=key)[0] == 401
+    # repeated wrong passwords pause the admin login
+    for _ in range(MAX_WRONG):
+        login("Boss", password="no")
+    assert login("Boss", password="pw-1")[0] == 401
+    assert login("Ann")[0] == 200

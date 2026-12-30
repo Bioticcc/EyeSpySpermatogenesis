@@ -1,5 +1,6 @@
 """Hosted-page sync (decision 028), run against a "server" folder on this machine."""
 
+import io
 import json
 import os
 import shutil
@@ -288,3 +289,13 @@ def test_update_from_old_live_code_without_end_sessions(site):
     hosting.apply_queued(cfg, r)
     assert "SystemExit('old code" not in old.read_text()  # new code is live
     assert open_sessions(remote / "labels.sqlite") == []
+
+
+def test_set_admin_stores_only_a_hash(site, monkeypatch):
+    cfg, r, remote = site
+    monkeypatch.setattr("sys.stdin", io.StringIO("pw-1\n"))
+    hosting.set_admin(cfg, r, "Boss")
+    f = remote / "admin.json"
+    assert "pw-1" not in f.read_text() and f.stat().st_mode & 0o777 == 0o600
+    admin = App(remote).admin
+    assert admin.is_admin("BOSS") and admin.check("pw-1") == "Boss"

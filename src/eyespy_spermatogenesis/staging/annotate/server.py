@@ -30,6 +30,10 @@ on-screen stage is never sent to the page (decision 031), only that a label
 exists. No name reaches the page at all (decision 032): ``/api/config`` lists
 none and ``/api/progress`` counts per origin, not per person. With no password,
 a name is the only thing that keeps one person's labels from another.
+
+The one exception is the admin (decision 037, ``admin.py``): that name needs a
+password, and ``/api/admin`` answers with per-person figures only to a session
+that gave it.
 """
 
 from __future__ import annotations
@@ -50,6 +54,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from eyespy_spermatogenesis.staging.annotate.admin import Admin, LoginRefused
 from eyespy_spermatogenesis.staging.annotate.hosting import guard_local_server
 from eyespy_spermatogenesis.staging.annotate.store import (
     GRADING_SECTIONS,
@@ -134,6 +139,7 @@ class App:
         self.store = Store(self.workspace / "labels.sqlite")
         self.token = load_token(self.workspace)
         self.build = build_id()
+        self.admin = Admin(self.workspace)
         self.seen: dict[int, tuple[str, str, float]] = {}  # session -> who, mode, when
         self.backup_seconds = backup_seconds
         self.stop = threading.Event()
@@ -234,6 +240,67 @@ class App:
             if not on_grading_sheet:
                 p["values"][value] = p["values"].get(value, 0) + n
         return sorted(totals.values(), key=lambda p: p["origin"] != WEB)
+
+    def people(self) -> list[dict]:
+        """Per-person figures for the admin page only (decision 037): label
+        counts by mode, stage and section, last label, last login, online.
+        Accepted tubules only for stages, and grading sheets stay out of the
+        per-stage figures, as on Progress."""
+        people: dict[str, dict] = {}
+
+        def person(name):
+            return people.setdefault(
+                name,
+                {
+                    "name": name,
+                    "staging": 0,
+                    "paper": 0,
+                    "segmentation": 0,
+                    "model_review": 0,
+                    "values": {},
+                    "sections": {},
+                    "last_label": None,
+                    "last_login": None,
+                    "online": None,
+                },
+            )
+
+        with self.store.lock:
+            labels = self.store.db.execute(
+                "SELECT l.annotator, l.mode, l.origin, l.value, l.updated_at, "
+                "t.source_name FROM labels l JOIN tubules t "
+                "ON t.tubule_id = l.tubule_id WHERE l.value IS NOT NULL "
+                "AND (l.mode != 'staging' OR t.recommended = 1)"
+            ).fetchall()
+            logins = self.store.db.execute(
+                "SELECT annotator, started_at FROM sessions"
+            ).fetchall()
+        for who, mode, origin, value, at, section in labels:
+            p = person(who)
+            paper = origin == PAPER
+            p["paper" if paper else mode] += 1
+            if mode == "staging":
+                s = p["sections"].setdefault(section, {"web": 0, "paper": 0})
+                s["paper" if paper else "web"] += 1
+                if section not in GRADING_SECTIONS:
+                    v = p["values"].setdefault(value, {"web": 0, "paper": 0})
+                    v["paper" if paper else "web"] += 1
+            # Paper stages carry the import time, not when they were given.
+            if not paper and when(at) > when(p["last_label"]):
+                p["last_label"] = at
+        for who, at in logins:
+            p = person(who)
+            if when(at) > when(p["last_login"]):
+                p["last_login"] = at
+        for o in self.online():
+            person(o["annotator"])["online"] = o["mode"]
+        return sorted(
+            people.values(),
+            key=lambda p: (
+                -(p["staging"] + p["paper"] + p["segmentation"] + p["model_review"]),
+                p["name"].casefold(),
+            ),
+        )
 
     def online(self) -> list[dict]:
         now = time.time()
@@ -391,6 +458,9 @@ def make_handler(app: App):
                         s = app.session(sid)
                     except (PermissionError, ValueError):
                         return self.error_json(401, "Session ended; log in again")
+                    if app.admin.is_admin(s["annotator"]):
+                        # resumed with its key, by POST (decision 037)
+                        return self.error_json(401, "Log in again")
                     return self.json(
                         {"id": s["id"], "name": s["annotator"], "mode": s["mode"]}
                     )
@@ -435,14 +505,42 @@ def make_handler(app: App):
                     mode = body.get("mode")
                     if mode not in MODES:
                         return self.error_json(400, "Choose a mode")
+                    is_admin = app.admin.is_admin(name)
+                    if is_admin:
+                        try:
+                            name = app.admin.check(body.get("password"))
+                        except LoginRefused as exc:
+                            return self.json(
+                                {"error": str(exc), "password_required": True}, 401
+                            )
                     sid = app.store.start_session(name, mode)
-                    return self.json({"session_id": sid, "name": name, "mode": mode})
+                    out = {"session_id": sid, "name": name, "mode": mode}
+                    if is_admin:
+                        out["admin_key"] = app.admin.open(sid)
+                    return self.json(out)
+                if path in ("/api/admin", "/api/session"):
+                    # The admin's own session only: per-person figures, or
+                    # reopening the session after a reload (decision 037).
+                    s = app.session(body.get("session_id") or 0)
+                    if not app.admin.allowed(s["id"], body.get("admin_key")):
+                        return self.error_json(401, "Log in again as admin")
+                    if path == "/api/admin":
+                        return self.json(app.people())
+                    return self.json(
+                        {
+                            "id": s["id"],
+                            "name": s["annotator"],
+                            "mode": s["mode"],
+                            "admin_key": body["admin_key"],
+                        }
+                    )
                 if path == "/api/logout":
                     s = app.session(body.get("session_id"))
                     count = app.store.session_count(s["id"])
                     out = app.export(s["annotator"], "logout")
                     app.store.end_session(s["id"], str(out))
                     app.seen.pop(s["id"], None)
+                    app.admin.keys.pop(s["id"], None)
                     return self.json({"export": str(out), "labels_this_session": count})
                 if path == "/api/label":
                     s = app.session(body.get("session_id"))

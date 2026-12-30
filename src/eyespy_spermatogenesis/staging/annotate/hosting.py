@@ -27,6 +27,9 @@ checkin     Upload the changed database and files, turn the page back ON.
             ``--discard`` instead throws local changes away and restarts.
 push-files  Upload images/, paper/, review/, guide/ and workspace.json
             without touching the database (safe while the page runs).
+set-admin   Set the admin login (``--name``; asks for the password, or reads
+            it from a pipe). Only a salted hash reaches the server. Works at
+            once, no restart (decision 037).
 ==========  ==============================================================
 
 ``WORKSPACE/HOSTED.json`` marks a hosted workspace (the local page then refuses
@@ -37,6 +40,7 @@ marks a checkout in progress.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import shlex
 import shutil
@@ -50,6 +54,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from eyespy_spermatogenesis.staging.annotate.admin import ADMIN_FILE, admin_record
 
 REPO = Path(__file__).resolve().parents[4]
 # Folders the page shows; uploaded from here. backups/ and exports/ are
@@ -279,6 +285,30 @@ def write_marker(cfg: Config, name: str, data: dict):
 
 
 # ---- commands ----------------------------------------------------------
+def set_admin(cfg: Config, r: Remote, name: str | None):
+    """Write the admin's name and password hash to the server's workspace."""
+    if not name:
+        raise SystemExit("set-admin needs --name NAME")
+    if sys.stdin.isatty():
+        password = getpass.getpass(f"New password for {name}: ")
+        if getpass.getpass("Again: ") != password:
+            raise SystemExit("The passwords differ; nothing changed.")
+    else:
+        password = sys.stdin.readline().rstrip("\n")
+    try:
+        record = admin_record(name, password)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    path = f"{cfg.remote_ws}/{ADMIN_FILE}"
+    new = path + ".new"
+    r.run(f"rm -f {shlex.quote(new)}; umask 077; : > {shlex.quote(new)}")
+    write_remote_json(r, new, record)
+    if cfg.service_user:
+        r.run(f"chown {shlex.quote(cfg.service_user)}: {shlex.quote(new)}")
+    r.run(f"mv {shlex.quote(new)} {shlex.quote(path)}")
+    say(f"Admin login set for {record['name']}. Works at once.")
+
+
 def deploy_code(cfg: Config, r: Remote, dest: str | None = None):
     """Upload src/ to ``dest`` (default: the live code in app/)."""
     dest = dest or f"{cfg.remote_dir}/app"
@@ -828,12 +858,14 @@ def main(argv=None):
             "checkout",
             "checkin",
             "push-files",
+            "set-admin",
         ],
     )
     p.add_argument("--config", type=Path, default=REPO / "hosting.toml")
     p.add_argument(
         "--discard", action="store_true", help="checkin: drop local changes, restart"
     )
+    p.add_argument("--name", help="set-admin: the admin's login name")
     p.add_argument("--now", action="store_true", help="deploy: apply at once")
     p.add_argument(
         "--force", action="store_true", help="deploy --now: even if people are online"
@@ -850,6 +882,8 @@ def main(argv=None):
         raise SystemExit("--force only goes with deploy --now.")
     if a.command == "checkin":
         return cmd_checkin(cfg, r, a.discard)
+    if a.command == "set-admin":
+        return set_admin(cfg, r, a.name)
     if a.command == "deploy":
         return cmd_deploy(cfg, r, now=a.now, force=a.force, cancel=a.cancel)
     {

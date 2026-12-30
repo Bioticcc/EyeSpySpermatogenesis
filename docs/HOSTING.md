@@ -92,6 +92,7 @@ screen. Inside the page they then type their name as before.
 | Get fresh labels here (before training, or any time) | `scripts/sync.sh pull`. Safe while people annotate. |
 | Add sections, import paper sheets, add a model-review run, or run any command that writes to the workspace | `scripts/sync.sh checkout` (the page goes **off**), run the commands from [ANNOTATION.md](ANNOTATION.md) as usual, then `scripts/sync.sh checkin` (uploads, page back **on**). |
 | Change the page's code | Commit, then `scripts/sync.sh deploy`. It goes live at 22:00 (see [Updates](#updates)). |
+| Set or change the admin password | `scripts/sync.sh set-admin --name NAME` asks for it. Works at once; only a salted hash is stored, in `admin.json` in the server's workspace (decision 037). Never put the password in the repository. |
 | Update the guide pictures after a page change | `PYTHON_WITH_PLAYWRIGHT scripts/make_guide_screenshots.py outputs/staging-annotation-2026-11-06-01`, then `scripts/sync.sh push-files` |
 
 **Checkout safety.** `checkin` refuses to upload if the server's database

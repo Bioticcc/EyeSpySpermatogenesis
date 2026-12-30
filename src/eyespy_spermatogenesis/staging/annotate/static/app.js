@@ -40,7 +40,7 @@ async function api(path, body) {
   };
   const r = await fetch(path, opt);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 
@@ -659,7 +659,7 @@ const REVIEW_HIDDEN = ["annotate", "progress", "help"];
 function setView(name) {
   setMenu(false);
   if (review() && REVIEW_HIDDEN.includes(name)) name = "overview";
-  for (const v of ["login", "annotate", "mine", "overview", "progress", "help"]) $("view-" + v).hidden = v !== name;
+  for (const v of ["login", "annotate", "mine", "overview", "progress", "admin", "help"]) $("view-" + v).hidden = v !== name;
   for (const b of document.querySelectorAll(".nav-item[data-view]")) b.classList.toggle("active", b.dataset.view === name);
   if (PHONE.matches) document.querySelector(".main-content").scrollTop = 0; // each page opens at its top
   $("map-back").hidden = !(name === "annotate" && SM.back);
@@ -667,6 +667,7 @@ function setView(name) {
   if (name === "progress") renderProgress();
   if (name === "overview") renderOverviewTab();
   if (name === "help") renderHelp();
+  if (name === "admin") renderAdmin();
 }
 
 // Phones: the sidebar is a top bar and its menu opens below it (mobile.css).
@@ -682,6 +683,8 @@ function showLogin() {
   $("guest-banner").hidden = true;
   $("guest-save").hidden = true;
   $("nav").hidden = true; $("who").hidden = true;
+  askPassword(false);
+  clearAdmin();
   SM.back = false;
   // No list of earlier names here (decision 032): the server no longer sends one.
   setView("login");
@@ -724,6 +727,7 @@ async function startSession(sess, resume = false) {
   $("who").append(el("span", { text: sess.guest ? "Guest (labels not saved)" : sess.name }), el("small", { text: staging() ? "Staging mode" : review() ? "Model review" : "Segmentation review" }));
   $("nav-overview").hidden = !review();
   $("nav-mine").hidden = !staging();
+  $("nav-admin").hidden = !sess.admin_key;
   for (const v of REVIEW_HIDDEN) document.querySelector(`.nav-item[data-view="${v}"]`).hidden = review();
   SEG.single = false;
   $("seg-wrap").hidden = !seg();
@@ -758,9 +762,69 @@ async function login() {
   $("login-error").hidden = true;
   if (!name) { $("login-error").textContent = "Please type your name."; $("login-error").hidden = false; return; }
   try {
-    const r = await api("/api/login", { name, mode });
-    await startSession({ id: r.session_id, name: r.name, mode: r.mode });
-  } catch (e) { $("login-error").textContent = e.message; $("login-error").hidden = false; }
+    const password = $("password-row").hidden ? "" : $("password").value;
+    const r = await api("/api/login", { name, mode, ...(password ? { password } : {}) });
+    askPassword(false);
+    await startSession({ id: r.session_id, name: r.name, mode: r.mode, ...(r.admin_key ? { admin_key: r.admin_key } : {}) });
+  } catch (e) {
+    const first = e.data && e.data.password_required && $("password-row").hidden;
+    if (e.data && e.data.password_required) askPassword(true);
+    if (!first) { $("login-error").textContent = e.message; $("login-error").hidden = false; }
+  }
+}
+
+// The admin name asks for a password (decision 037); the server decides which name that is.
+function askPassword(on) {
+  $("password-row").hidden = !on;
+  $("password").value = "";
+  if (on) $("password").focus();
+}
+
+// ---------- admin: per-person figures (decision 037) ----------
+function clearAdmin() {
+  for (const id of ["admin-metrics", "admin-people", "admin-stages", "admin-sections"]) $(id).innerHTML = "";
+  $("admin-person-name").textContent = "";
+  $("admin-person").hidden = true;
+}
+
+async function renderAdmin() {
+  const sess = S.session;
+  let people;
+  try {
+    people = await api("/api/admin", { session_id: sess.id, admin_key: sess.admin_key });
+  } catch (e) { toast("Admin: " + e.message, true); return; }
+  if (S.session !== sess) return; // logged out while loading
+  const open = $("admin-person").hidden ? null : $("admin-person-name").textContent;
+  clearAdmin();
+  const total = (p) => p.staging + p.paper + p.segmentation + p.model_review;
+  const sum = (k) => people.reduce((a, p) => a + p[k], 0);
+  const at = (x) => (x ? new Date(x).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
+  for (const [num, lab] of [[people.length, "people"], [people.filter((p) => p.online).length, "online now"], [sum("staging"), "stages on screen"], [sum("paper"), "paper stages"]]) {
+    $("admin-metrics").append(el("div", { class: "metric-card" }, el("strong", { text: String(num) }), el("span", { text: lab })));
+  }
+  const t = $("admin-people");
+  t.append(el("tr", {}, ...["#", "Name", "Total", "Stages on screen", "Paper stages", "Segmentation", "Model review", "Sections", "Last label", "Last login"].map((h) => el("th", { text: h }))));
+  people.forEach((p, i) => {
+    const name = el("td", {}, p.online ? el("span", { class: "online-dot", title: "Online now" }) : "", p.name);
+    const tr = el("tr", { class: "clickable" }, el("td", { text: String(i + 1) }), name,
+      ...[total(p), p.staging, p.paper, p.segmentation, p.model_review, Object.keys(p.sections).length, at(p.last_label), at(p.last_login)].map((c) => el("td", { text: String(c) })));
+    const show = () => { for (const r of t.querySelectorAll("tr.on")) r.classList.remove("on"); tr.classList.add("on"); renderAdminPerson(p); };
+    tr.addEventListener("click", () => { show(); $("admin-person").scrollIntoView({ block: "nearest" }); });
+    t.append(tr);
+    if (p.name === open) show();
+  });
+}
+
+function renderAdminPerson(p) {
+  $("admin-person").hidden = false;
+  $("admin-person-name").textContent = p.name;
+  stageBars($("admin-stages"), S.cfg.stages, p.values);
+  const t = $("admin-sections");
+  t.innerHTML = "";
+  t.append(el("tr", {}, ...["Section", "On screen", "Paper"].map((h) => el("th", { text: h }))));
+  const rows = Object.entries(p.sections).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+  for (const [s, n] of rows) t.append(el("tr", {}, ...[s.replace(/\.tiff?$/i, ""), n.web, n.paper].map((c) => el("td", { text: String(c) }))));
+  if (!rows.length) t.append(el("tr", {}, el("td", { colspan: "3", text: "No stages yet." })));
 }
 
 const GUEST_NAME = "Guest"; // reserved: the server refuses it as an annotator name
@@ -832,17 +896,22 @@ async function loadTotals() {
 // Totals from the server, because other people's stages are not sent to the page.
 function renderStageBars(totals) {
   if (!S.session) return;
-  const bars = $("stage-bars");
+  const counts = {};
+  for (const p of totals) for (const [v, n] of Object.entries(p.values)) (counts[v] = counts[v] || { web: 0, paper: 0 })[p.origin === "paper" ? "paper" : "web"] += n;
+  stageBars($("stage-bars"), choices(), counts);
+}
+
+// One bar per choice; values: {choice: {web, paper}}.
+function stageBars(bars, choiceList, values) {
   bars.innerHTML = "";
-  const counts = new Map(choices().map((c) => [c[0], { web: 0, paper: 0 }]));
-  for (const p of totals) for (const [v, n] of Object.entries(p.values)) if (counts.has(v)) counts.get(v)[p.origin === "paper" ? "paper" : "web"] += n;
+  const counts = new Map(choiceList.map((c) => [c[0], values[c[0]] || { web: 0, paper: 0 }]));
   const max = Math.max(1, ...[...counts.values()].map((c) => c.web + c.paper));
   bars.append(el("div", { class: "legend" }, el("i", { style: "background:var(--green-500)" }), "on screen", el("i", { style: "background:var(--blue)" }), "paper"));
   for (const [v, c] of counts) {
     const track = el("div", { class: "bar-track" },
       el("div", { class: "bar", style: `width:${(100 * c.web) / max}%` }),
       el("div", { class: "bar paper", style: `width:${(100 * c.paper) / max}%` }));
-    bars.append(el("div", { class: "bar-row" }, el("span", { text: nameOf(v).replace("Can't stage / bad crop", "Can't stage") }), track, el("span", { text: String(c.web + c.paper) })));
+    bars.append(el("div", { class: "bar-row" }, el("span", { text: choiceList.find((c) => c[0] === v)[1].replace("Can't stage / bad crop", "Can't stage") }), track, el("span", { text: String(c.web + c.paper) })));
   }
 }
 
@@ -1938,6 +2007,9 @@ async function boot() {
   $("es-show").addEventListener("change", () => renderEyeSpy());
   $("es-comparison").addEventListener("change", () => renderEyeSpy());
   $("es-experiments").addEventListener("change", () => renderEyeSpy());
+  $("admin-refresh").addEventListener("click", renderAdmin);
+  $("name").addEventListener("input", () => { if (!$("password-row").hidden) askPassword(false); });
+  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   $("es-back").addEventListener("click", () => openVersion(null));
   window.addEventListener("popstate", () => {
     if ($("view-overview").hidden) return;
@@ -1955,12 +2027,13 @@ async function boot() {
   const savedId = hashId || (store.get("session") || {}).id;
   if (savedId) {
     try {
-      await startSession(await api("/api/session?id=" + savedId), true);
+      const key = (store.get("session") || {}).admin_key;
+      await startSession(key && !hashId ? await api("/api/session", { session_id: savedId, admin_key: key }) : await api("/api/session?id=" + savedId), true);
       const v = (location.hash.match(/view=(\w+)/) || [])[1];
       const tab = (location.hash.match(/tab=(\w+)/) || [])[1]; // e.g. #view=overview&tab=eyespy
       if (tab) store.set("ov-tab", tab);
       if (review()) ES.version = hashVersion(); // &version=3 opens that version's page
-      if (v && $("view-" + v) && !(v === "overview" && !review()) && !(v === "mine" && !staging())) setView(v);
+      if (v && $("view-" + v) && !(v === "overview" && !review()) && !(v === "mine" && !staging()) && !(v === "admin" && !S.session.admin_key)) setView(v);
       return;
     } catch { /* ended */ }
   }

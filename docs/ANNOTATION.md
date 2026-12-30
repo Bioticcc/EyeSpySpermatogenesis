@@ -146,6 +146,12 @@ answers stay in the database (mode `model_review`), and
 `eyespy review --models A B` still writes a run, but the page no longer shows
 one.
 
+**Admin** (decision 037). One name, set with `scripts/sync.sh set-admin`, asks
+for a password at login. That login gets an Admin page in every mode: a
+leaderboard of everyone's labels (on screen, paper, segmentation, model
+review), last label, last login and who is online; clicking a person shows
+their stages and sections. Nobody else is sent any names or per-person figures.
+
 **Overview** (the Model review page) has two tabs.
 
 - **Method overview** shows a chosen section whole: the paper stages and

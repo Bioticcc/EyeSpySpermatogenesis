@@ -25,6 +25,7 @@
       <button class="nav-item" data-view="overview" id="nav-overview" hidden><span class="nav-glyph">▦</span>Overview</button>
       <button class="nav-item" data-view="progress"><span class="nav-glyph">▤</span>Progress</button>
       <button class="nav-item" data-view="help"><span class="nav-glyph">?</span>Keys &amp; help</button>
+      <button class="nav-item" data-view="admin" id="nav-admin" hidden><span class="nav-glyph">★</span>Admin</button>
       <a class="nav-item" href="/" target="_blank" rel="noopener"><span class="nav-glyph">❖</span>Guide</a>
       <button class="nav-item" id="logout"><span class="nav-glyph">⏻</span>Log out</button>
     </nav>
@@ -61,6 +62,10 @@
         </div>
         <label class="field-label" for="name">Your name</label>
         <input id="name" class="text-input" autocomplete="off" maxlength="60">
+        <div id="password-row" hidden>
+          <label class="field-label" for="password">Password</label>
+          <input id="password" type="password" class="text-input" autocomplete="current-password" maxlength="200">
+        </div>
         <p class="field-label">Mode</p>
         <div class="mode-cards">
           <label class="mode-card"><input type="radio" name="mode" value="staging" checked>
@@ -171,6 +176,23 @@
       <div class="metric-row" id="metrics"></div>
       <div class="panel"><h2>By section</h2><div class="table-wrap"><table id="by-source"></table></div></div>
       <div class="panel" id="stage-panel"><h2>Labels per stage</h2><div id="stage-bars"></div></div>
+    </section>
+
+    <!-- Admin (decision 037): per-person figures, sent only to the password-protected admin login -->
+    <section id="view-admin" class="page-stack" hidden>
+      <header class="page-header"><div>
+        <p class="eyebrow">Admin</p>
+        <h1>Annotators</h1>
+        <p class="lede">Only this login can see names. Click a person for their stages and sections.</p>
+      </div>
+      <div class="page-header-actions"><button class="button secondary small" id="admin-refresh">Refresh</button></div></header>
+      <div class="metric-row" id="admin-metrics"></div>
+      <div class="panel"><h2>Leaderboard</h2><div class="table-wrap"><table id="admin-people"></table></div>
+        <p class="meta">Ranked by total labels. Stages count accepted tubules only. Last label is the last one given on screen.</p></div>
+      <div class="panel" id="admin-person" hidden><h2 id="admin-person-name"></h2>
+        <h3>Labels per stage</h3><div id="admin-stages"></div>
+        <p class="meta">The priority scoring samples are left out of the stage counts, as on Progress.</p>
+        <h3>Sections</h3><div class="table-wrap"><table id="admin-sections"></table></div></div>
     </section>
 
     <!-- My Tubules (staging, owner 2026-11-23): every section you have staged, with your own stages as numerals (decision 032) -->

@@ -218,14 +218,15 @@
 
       <div id="ov-pane-eyespy" class="page-stack" hidden>
       <p class="lede" id="es-strategy"></p>
+      <div class="es-title"><button class="button secondary small" id="es-back" hidden>← All versions</button>
+        <h2 id="es-title"></h2><p class="meta" id="es-about"></p></div>
       <div class="toolbar ov-toolbar">
         <label>Show <select id="es-show">
           <option value="stage">Model stages</option>
           <option value="agree">Agreement with ground truth</option>
         </select></label>
-        <label><input type="checkbox" id="es-comparison" checked> Comparison models (class weighting)</label>
-        <label><input type="checkbox" id="es-experiments" checked> Experiments</label>
-        <button class="button secondary small" id="es-all" aria-pressed="false">See all models</button>
+        <label id="es-comparison-box" hidden><input type="checkbox" id="es-comparison" checked> Comparison models (class weighting)</label>
+        <label id="es-experiments-box" hidden><input type="checkbox" id="es-experiments" checked> Experiments</label>
         <span class="spacer"></span>
         <span class="meta">Click a tubule to list every tubule of its stage · ⤢ opens a panel full size.</span>
       </div>

@@ -168,6 +168,7 @@ def test_train_writes_registry_panels_and_never_overwrites(setup):
     # Click data: per-tubule stages keyed by candidate label, plus click maps.
     s0 = idx["samples"][0]
     assert len(s0["truth_stages"]) == 2 * K and s0["truth_stages"]["1"] == STAGES[0]
+    assert "model_in_use" in idx and idx["models"][0]["unseen_test"] is None
     p0 = idx["models"][0]["panels"]["#1_a"]["stages"]
     assert set(p0) == set(s0["truth_stages"])
     assert (ws / "review/maps/1_a.png").exists()

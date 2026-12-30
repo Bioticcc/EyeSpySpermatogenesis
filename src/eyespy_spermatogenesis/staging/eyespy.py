@@ -754,6 +754,20 @@ def write_panels(ds: Dataset, workspace: Path, samples, folder, variants):
         print(f"{sec}: panels done", flush=True)
 
 
+def unseen_summary(ev: dict) -> dict | None:
+    """Accuracy on the sections the reference model never saw, for the page."""
+    u = ev.get("sections_unseen_by_model_in_use")
+    if not u:
+        return None
+    return {
+        "reference": u["reference"],
+        "sections": len(u["sections"]),
+        "n": u["this_model"]["n"],
+        "exact": u["this_model"]["acc"],
+        "exact_reference": u["reference_model"]["acc"],
+    }
+
+
 def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
     """``WORKSPACE/review/eyespy/index.json`` from the registry (for the page)."""
     from eyespy_spermatogenesis.staging.annotate.clickmaps import (
@@ -859,6 +873,7 @@ def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
                 "experiment": m.get("experiment"),
                 "vs_parent": ev["vs_parent"],
                 "vs_previous_version": ev["vs_previous_version"],
+                "unseen_test": unseen_summary(ev),
                 "panels": {
                     s["section"]: {
                         "stage": f"{prefix}/{slug(s['section'])}_stage.jpg",
@@ -875,6 +890,7 @@ def write_index(workspace: Path, ckpt: Path = DEFAULT_CHECKPOINTS):
             {
                 "strategy": reg["strategy"],
                 "checkpoints": str(ckpt),
+                "model_in_use": reg.get("model_in_use"),
                 "samples": samples,
                 "models": models,
                 "colours": {s: hexc(c) for s, c in stage_colours().items()},

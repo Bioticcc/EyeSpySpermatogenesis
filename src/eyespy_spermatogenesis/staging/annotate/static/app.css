@@ -131,7 +131,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 .ov-grid { display: flex; flex-direction: column; gap: 18px; margin-bottom: 16px; }
 .ov-row { background: var(--paper); border: 1px solid var(--green-100); border-radius: 8px; padding: 12px; overflow-x: auto; }
 .ov-row-title { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--green-700); margin: 0 0 8px; }
-.ov-row-more { margin-left: 10px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
 /* cards share the row's grid rows (subgrid): titles, images and stats align */
 .ov-cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(170px, 1fr)); /* many models: the row scrolls sideways */ grid-template-rows: auto auto auto; column-gap: 12px; margin-left: -12px; }
 .ov-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; border-left: 1px solid var(--green-100); padding-left: 12px; }
@@ -152,6 +151,16 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 #view-overview .page-stack { grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 0; }
 .es-sub { font-size: .8rem; color: var(--muted); font-weight: 400; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 .es-role { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 999px; background: var(--green-100); color: var(--green-800); margin-left: 4px; vertical-align: 1px; }
+.es-role.best { background: var(--green-700); color: #fff; }
+.es-title h2 { font-family: Georgia, serif; color: var(--green-950); margin: 0; }
+.es-title .button { margin-bottom: 10px; }
+.es-title .meta { margin: 4px 0 0; }
+.es-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; margin-bottom: 10px; }
+.es-head > div { flex: 1 1 20rem; min-width: 0; }
+.es-head h2 { font-family: Georgia, serif; font-size: 1.25rem; color: var(--green-950); margin: 0 0 4px; }
+.es-head p { margin: 2px 0; font-size: .9rem; }
+.es-head .es-note { color: var(--muted); font-size: .82rem; max-width: 60rem; }
+.es-scroll { overflow-x: auto; }
 .es-role.comparison { background: var(--amber-soft); color: var(--amber); }
 #es-history td:nth-child(1), #es-history td:nth-child(2), #es-settings td { text-align: left; }
 #es-settings td { white-space: normal; min-width: 7rem; }

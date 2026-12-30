@@ -676,6 +676,7 @@ function setMenu(open) {
 }
 
 function showLogin() {
+  closeVersion();
   S.session = null; store.del("session");
   S.draft = new Map();
   $("guest-banner").hidden = true;
@@ -1039,7 +1040,7 @@ function renderOverviewTab(tab) {
   run().catch((e) => toast("Overview: " + e.message, true));
 }
 
-const ES = { data: null };
+const ES = { data: null, version: null }; // version: the version page that is open, null = main page
 const AI_NAME = { opusmax: "Claude", codex: "Codex" };
 const ROLE = { primary: "primary", "settings variant": "settings", comparison: "comparison", experiment: "experiment" };
 
@@ -1054,6 +1055,45 @@ function smoothingText(s) {
   return s.on ? `on (k=${s.k}, λ=${s.lam})` : "off";
 }
 
+const pct1 = (x) => (x === null || x === undefined ? "—" : `${(100 * x).toFixed(1)}%`);
+const bestOf = (ms) => ms.reduce((a, b) => (b.all.acc > a.all.acc ? b : a));
+
+// Open a version's page (null: back to the main page). It gets its own history
+// entry, so the browser's and the phone's Back button work.
+function openVersion(v) {
+  ES.version = v;
+  history.pushState(null, "", "#view=overview&tab=eyespy" + (v === null ? "" : `&version=${v}`));
+  renderOverviewTab("eyespy");
+  $("ov-tab-eyespy").scrollIntoView({ block: "start" });
+}
+// Leave the version page without a history entry (other tab, nav button, logout).
+function closeVersion() {
+  if (ES.version === null) return;
+  ES.version = null;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+const hashVersion = () => Number((location.hash.match(/version=(\d+)/) || [])[1]) || null;
+
+// Heading of one model's block: main page (one block per version) or version page (one per model).
+function modelHead(d, m, main, isBest) {
+  const short = m.name.replace(/^EyeSpy_v\d+( - )?/, "") || "Plain";
+  const h2 = el("h2", { text: main ? `EyeSpy V${m.version}` : short });
+  if (!main) h2.append(el("span", { class: "es-role " + (ROLE[m.role] || ""), text: ROLE[m.role] || m.role }));
+  if (!main && isBest) h2.append(el("span", { class: "es-role best", text: `best of V${m.version}` }));
+  if (m.name === d.model_in_use) h2.append(el("span", { class: "es-role best", text: "model in use" }));
+  const trained = m.training.unique_tubules ? `${m.training.unique_tubules} tubules, ${m.training.n} labels` : `${m.training.n} tubules`;
+  const lines = [el("p", {}, main ? el("b", { text: `Best: ${short}` }) : "", `${main ? " · " : ""}saved ${m.created.slice(0, 10)} · trained on ${trained}`),
+    el("p", {}, "All scored tubules: ", el("b", { text: `${pct1(m.all.acc)} exact` }), `, ${pct1(m.all.within1)} within one (n=${m.all.n})`)];
+  if (m.paper_sections) lines.push(el("p", {}, "Same paper tubules for every version: ", el("b", { text: `${pct1(m.paper_sections.acc)} exact` }), ` (n=${m.paper_sections.n})`));
+  // Later sections an earlier version never saw: measured with the plain models only.
+  const u = main && (d.models.find((x) => x.version === m.version && x.role === "primary") || {}).unseen_test;
+  if (u) lines.push(el("p", {}, `${u.sections} newer sections ${u.reference} never saw (plain models): `, el("b", { text: `V${m.version} ${pct1(u.exact)}` }), `, ${u.reference.replace("EyeSpy_v", "V")} ${pct1(u.exact_reference)} exact (n=${u.n})`));
+  if (!main && m.note) lines.push(el("p", { class: "es-note", text: m.note }));
+  const n = d.models.filter((x) => x.version === m.version).length;
+  return el("div", { class: "es-head" }, el("div", {}, h2, ...lines),
+    main ? el("button", { class: "button secondary small", text: `View all V${m.version} models (${n})`, onclick: () => openVersion(m.version) }) : "");
+}
+
 async function renderEyeSpy() {
   const d = await loadEyeSpy();
   const grid = $("es-grid");
@@ -1064,40 +1104,38 @@ async function renderEyeSpy() {
   }
   $("es-strategy").textContent = d.strategy + " SATINN and UNI2 stay in the Method overview tab as reference models.";
   const show = $("es-show").value;
-  const models = d.models.filter((m) => ($("es-comparison").checked || m.role !== "comparison") && ($("es-experiments").checked || m.role !== "experiment"));
+  const versions = [...new Set(d.models.map((m) => m.version))].sort((a, b) => a - b);
+  if (ES.version !== null && !versions.includes(ES.version)) ES.version = null;
+  const v = ES.version;
+  // Main page: the best model of each version, oldest version first. Version page: all of its models.
+  const best = new Map(versions.map((x) => [x, bestOf(d.models.filter((m) => m.version === x))]));
+  const models = v === null ? [...best.values()]
+    : d.models.filter((m) => m.version === v && ($("es-comparison").checked || m.role !== "comparison") && ($("es-experiments").checked || m.role !== "experiment"));
+  $("es-back").hidden = v === null;
+  $("es-comparison-box").hidden = $("es-experiments-box").hidden = v === null;
+  $("es-title").textContent = v === null ? "Best model of each version" : `EyeSpy V${v}: all models, settings and experiments`;
+  $("es-about").textContent = v === null
+    ? "Versions in order of development. Each block shows one version's best model (highest exact accuracy over all tubules scored for that version) on the same three sample sections. The percentage under a map is for that section only."
+    : "Every model saved for this version, in the order they were saved. The percentage under a map is for that section only.";
   // legend
   const lg = $("es-legend");
   lg.innerHTML = "";
   for (const [k, c] of Object.entries(show === "agree" ? d.agree_colours : d.colours)) {
     lg.append(el("span", {}, el("i", { style: `background:${c}` }), k.replace("II-III", "II–III")));
   }
-  // Panels: the newest version's main models unless "See all models" is on (small laptop screens,
-  // 2026-12-15). The tables below always list every model; a row wider than the screen scrolls sideways.
-  const newest = Math.max(...models.map((m) => m.version));
-  const all = !!store.get("es-all");
-  const shown = all ? models : models.filter((m) => m.version === newest && m.role !== "experiment");
-  const hidden = models.length - shown.length;
-  const btn = $("es-all");
-  btn.textContent = all ? `Show v${newest} main models only` : `See all models (${hidden} more)`;
-  btn.setAttribute("aria-pressed", String(all));
-  btn.hidden = !all && !hidden;
-  // one row per sample section: ground truth, then the shown models
+  // One block for the ground truth, then one per model; the sample sections are the columns of every block.
   const base = "/ws/review/eyespy/";
-  for (const s of d.samples) {
-    const cards = el("div", { class: "ov-cards", style: `--cols:${1 + shown.length}` });
-    cards.append(panelCard("Ground truth", s.truth_label.replace(/^Ground truth: /, ""), base + s.truth, "Reference labels; unchecked by a second person",
-      s.section, async () => eyespyCtx(s, models, null)));
-    for (const m of shown) {
+  const block = (head, cardOf) => grid.append(el("section", { class: "ov-row" }, head,
+    el("div", { class: "es-scroll" }, el("div", { class: "ov-cards", style: `--cols:${d.samples.length}` }, ...d.samples.map(cardOf).filter(Boolean)))));
+  block(el("div", { class: "es-head" }, el("h2", { text: "Ground truth" })), (s) => panelCard(s.section,
+    `stages ${s.stages.map((x) => x.replace("II-III", "II–III")).join(", ")}`, base + s.truth, s.truth_label.replace(/^Ground truth: /, ""),
+    s.section, async () => eyespyCtx(s, d.models, null)));
+  for (const m of models) {
+    block(modelHead(d, m, v === null, best.get(m.version) === m), (s) => {
       const p = m.panels[s.section];
-      if (!p) continue;
-      const trained = m.training.unique_tubules ? `${m.training.unique_tubules} tubules, ${m.training.n} labels` : `${m.training.n} tubules`;
-      cards.append(panelCard(m.name, `trained ${m.created.slice(0, 10)} on ${trained}`, base + (show === "agree" ? p.agree : p.stage),
-        `This section: exact ${pct(p.exact)}, within one ${pct(p.within1)} (n=${p.n})`, s.section, async () => eyespyCtx(s, models, m)));
-    }
-    const stages = s.stages.map((x) => x.replace("II-III", "II–III")).join(", ");
-    const title = el("h2", { class: "ov-row-title", text: `${s.section}  ·  stages ${stages}` });
-    if (!all && hidden) title.append(el("span", { class: "ov-row-more", text: `v${newest} main models · ${hidden} more (older versions, experiments) under See all models` }));
-    grid.append(el("section", { class: "ov-row" }, title, cards));
+      return p && panelCard(s.section, "", base + (show === "agree" ? p.agree : p.stage),
+        `This section: exact ${pct(p.exact)}, within one ${pct(p.within1)} (n=${p.n})`, s.section, async () => eyespyCtx(s, d.models, m));
+    });
   }
   // history table
   const sgn = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(100 * x).toFixed(1)}`;
@@ -1896,16 +1934,21 @@ async function boot() {
   $("f-queue").addEventListener("change", () => buildQueue());
   $("ov-section").addEventListener("change", () => renderOverview());
   $("ov-show").addEventListener("change", () => renderOverview());
-  for (const b of document.querySelectorAll(".ov-tab")) b.addEventListener("click", () => renderOverviewTab(b.dataset.tab));
+  for (const b of document.querySelectorAll(".ov-tab")) b.addEventListener("click", () => { closeVersion(); renderOverviewTab(b.dataset.tab); });
   $("es-show").addEventListener("change", () => renderEyeSpy());
   $("es-comparison").addEventListener("change", () => renderEyeSpy());
   $("es-experiments").addEventListener("change", () => renderEyeSpy());
-  $("es-all").addEventListener("click", () => { store.set("es-all", !store.get("es-all")); renderEyeSpy(); });
+  $("es-back").addEventListener("click", () => openVersion(null));
+  window.addEventListener("popstate", () => {
+    if ($("view-overview").hidden) return;
+    ES.version = hashVersion();
+    renderOverviewTab(ES.version === null ? undefined : "eyespy");
+  });
   bindSegGrid();
   bindSectionMap();
   bindTubuleViews();
   $("rv-blind").addEventListener("change", (e) => { S.blind = e.target.checked; store.set("blind", S.blind); renderSide(); });
-  for (const b of document.querySelectorAll(".nav-item[data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
+  for (const b of document.querySelectorAll(".nav-item[data-view]")) b.addEventListener("click", () => { closeVersion(); setView(b.dataset.view); });
   if (store.get("updated")) { store.del("updated"); toast("The page was updated. Please log in again.", false, 12000); }
   // Resume an open session after a reload (sessionStorage) or from #session=ID.
   const hashId = (location.hash.match(/session=(\d+)/) || [])[1];
@@ -1916,6 +1959,7 @@ async function boot() {
       const v = (location.hash.match(/view=(\w+)/) || [])[1];
       const tab = (location.hash.match(/tab=(\w+)/) || [])[1]; // e.g. #view=overview&tab=eyespy
       if (tab) store.set("ov-tab", tab);
+      if (review()) ES.version = hashVersion(); // &version=3 opens that version's page
       if (v && $("view-" + v) && !(v === "overview" && !review()) && !(v === "mine" && !staging())) setView(v);
       return;
     } catch { /* ended */ }

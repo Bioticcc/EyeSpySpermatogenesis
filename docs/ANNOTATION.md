@@ -150,7 +150,9 @@ one.
 for a password at login. That login gets an Admin page in every mode: a
 leaderboard of everyone's labels (on screen, paper, segmentation, model
 review), last label, last login and who is online; clicking a person shows
-their stages and sections. Nobody else is sent any names or per-person figures.
+their stages and sections. In Staging mode, hovering over a tubule on a section
+map (from Progress, or a section in the Admin page) lists everyone who staged
+it and their stage, priority scoring samples included. Nobody else is sent any names or per-person figures.
 
 **Overview** (the Model review page) has two tabs.
 

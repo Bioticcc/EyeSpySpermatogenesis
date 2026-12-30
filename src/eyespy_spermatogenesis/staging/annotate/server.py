@@ -302,6 +302,25 @@ class App:
             ),
         )
 
+    def section_people(self, source_name: str) -> dict[str, list[dict]]:
+        """Who gave each tubule of a section which stage, for the admin's
+        section map only (decision 037)."""
+        with self.store.lock:
+            rows = self.store.db.execute(
+                "SELECT l.tubule_id, l.annotator, l.origin, l.value FROM labels l "
+                "JOIN tubules t ON t.tubule_id = l.tubule_id "
+                "WHERE t.source_name = ? AND l.mode = 'staging' "
+                "AND l.value IS NOT NULL "
+                "ORDER BY l.annotator COLLATE NOCASE, l.origin DESC",
+                (source_name,),
+            ).fetchall()
+        out: dict[str, list[dict]] = {}
+        for tid, who, origin, value in rows:
+            out.setdefault(tid, []).append(
+                {"name": who, "origin": origin, "value": value}
+            )
+        return out
+
     def online(self) -> list[dict]:
         now = time.time()
         people = [
@@ -524,6 +543,8 @@ def make_handler(app: App):
                     s = app.session(body.get("session_id") or 0)
                     if not app.admin.allowed(s["id"], body.get("admin_key")):
                         return self.error_json(401, "Log in again as admin")
+                    if path == "/api/admin" and body.get("section"):
+                        return self.json(app.section_people(body["section"]))
                     if path == "/api/admin":
                         return self.json(app.people())
                     return self.json(

@@ -470,6 +470,16 @@ def test_admin_needs_the_password_and_alone_sees_people(server, ws):
     assert got["Ann"]["sections"] == {"a.tif": {"web": 1, "paper": 0}}
     assert got["Ann"]["last_label"] and got["Soo"]["last_label"] is None
     assert got["Soo"]["paper"] == 1
+    # who staged which tubule, for the section map
+    who = {"section": "a.tif"}
+    code, by_tubule = post("/api/admin", session_id=sid, admin_key=key, **who)
+    assert code == 200 and by_tubule == {
+        tid: [
+            {"name": "Ann", "origin": "web", "value": "IV"},
+            {"name": "Soo", "origin": "paper", "value": "V"},
+        ]
+    }
+    assert post("/api/admin", session_id=ann["session_id"], **who)[0] == 401
     # the file is not served, and logging out closes the admin page
     assert call(base, "/ws/" + ADMIN_FILE)[0] == 404
     post("/api/logout", session_id=sid)

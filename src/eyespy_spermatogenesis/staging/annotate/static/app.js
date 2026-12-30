@@ -785,6 +785,23 @@ function clearAdmin() {
   for (const id of ["admin-metrics", "admin-people", "admin-stages", "admin-sections"]) $(id).innerHTML = "";
   $("admin-person-name").textContent = "";
   $("admin-person").hidden = true;
+  SM.people = null;
+  $("sm-people").hidden = true;
+  $("sm-people").innerHTML = "";
+}
+
+// Section map, admin only: everyone who staged the tubule under the pointer, and their stage.
+function showPeople(t, e) {
+  const box = $("sm-people");
+  const list = t && SM.people && SM.people[t.tubule_id];
+  box.hidden = !list;
+  if (!list) return;
+  box.innerHTML = "";
+  box.append(el("b", { text: `Tubule #${t.label}` }));
+  for (const p of list) box.append(el("div", {}, el("span", { text: p.name + (p.origin === "paper" ? " (paper)" : "") }), el("strong", { text: nameOf(p.value) })));
+  const r = box.getBoundingClientRect();
+  box.style.left = Math.max(8, e.clientX + 16 + r.width > innerWidth ? e.clientX - 16 - r.width : e.clientX + 16) + "px";
+  box.style.top = Math.max(8, Math.min(e.clientY + 16, innerHeight - r.height - 8)) + "px";
 }
 
 async function renderAdmin() {
@@ -823,7 +840,12 @@ function renderAdminPerson(p) {
   t.innerHTML = "";
   t.append(el("tr", {}, ...["Section", "On screen", "Paper"].map((h) => el("th", { text: h }))));
   const rows = Object.entries(p.sections).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
-  for (const [s, n] of rows) t.append(el("tr", {}, ...[s.replace(/\.tiff?$/i, ""), n.web, n.paper].map((c) => el("td", { text: String(c) }))));
+  for (const [s, n] of rows) {
+    const tub = staging() && S.tubules.find((x) => x.source_name === s); // the map shows staging labels
+    const tr = el("tr", tub ? { class: "clickable", title: "Open the section map" } : {}, ...[s.replace(/\.tiff?$/i, ""), n.web, n.paper].map((c) => el("td", { text: String(c) })));
+    if (tub) tr.addEventListener("click", () => openSectionMap(s, tub.source_folder).catch((e) => toast("Section map: " + e.message, true)));
+    t.append(tr);
+  }
   if (!rows.length) t.append(el("tr", {}, el("td", { colspan: "3", text: "No stages yet." })));
 }
 
@@ -1494,7 +1516,15 @@ async function openSectionMap(sourceName, folder, kind = "coverage") {
   const section = sectionOf(sourceName);
   // Clear the previous section at once, so it never shows while this one loads.
   const req = (SM.req || 0) + 1;
-  Object.assign(SM, { section, sourceName, folder, kind, map: null, ov: null, req });
+  Object.assign(SM, { section, sourceName, folder, kind, map: null, ov: null, req, people: null });
+  $("sm-people").hidden = true;
+  // Admin (decision 037): who gave which stage, for the hover list.
+  const sess = S.session;
+  if (sess.admin_key && kind === "coverage") {
+    api("/api/admin", { session_id: sess.id, admin_key: sess.admin_key, section: sourceName })
+      .then((p) => { if (SM.req === req && S.session === sess) SM.people = p; })
+      .catch((e) => toast("Who staged what: " + e.message, true));
+  }
   const cv = $("sm-canvas");
   cv.width = 0; cv.height = 0;
   $("sm-title").textContent = section;
@@ -1578,7 +1608,7 @@ function reopenMap() {
   openSectionMap(SM.sourceName, SM.folder, SM.kind).catch((e) => toast("Section map: " + e.message, true));
 }
 function bindSectionMap() {
-  const close = () => { $("sm").hidden = true; };
+  const close = () => { $("sm").hidden = true; $("sm-people").hidden = true; };
   $("sm-close").addEventListener("click", close);
   $("sm").addEventListener("click", (e) => { if (e.target === $("sm")) close(); });
   $("map-back").addEventListener("click", reopenMap);
@@ -1609,12 +1639,15 @@ function bindSectionMap() {
     if (!t.recommended) { toast(`Tubule #${t.label} is a flagged crop and is not staged.`); return; }
     goAnnotate(t);
   });
-  let busy = false;
+  let busy = false, over = false;
+  cv.addEventListener("mouseleave", () => { over = false; $("sm-people").hidden = true; });
   cv.addEventListener("mousemove", async (e) => {
+    over = true;
     if (busy) return;
     busy = true;
     try {
       const t = await smTubuleAt(e);
+      showPeople(over && !$("sm").hidden ? t : null, e);
       let state;
       if (t && SM.kind === "mine") {
         const own = mineOf(t.tubule_id);
